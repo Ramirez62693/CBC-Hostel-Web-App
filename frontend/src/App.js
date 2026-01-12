@@ -1029,7 +1029,7 @@ const SettingsPage = () => {
   const [coinbaseKey, setCoinbaseKey] = useState('');
   const [coinbaseSecret, setCoinbaseSecret] = useState('');
   const [coinbaseStatus, setCoinbaseStatus] = useState({ is_configured: false });
-  const [loading, setLoading] = useState({ telegram: false, coinbase: false });
+  const [loading, setLoading] = useState({ telegram: false, coinbase: false, test: false, portfolio: false });
   
   useEffect(() => {
     const fetchStatuses = async () => {
@@ -1068,6 +1068,28 @@ const SettingsPage = () => {
     setLoading(prev => ({ ...prev, telegram: false }));
   };
   
+  const testTelegram = async () => {
+    setLoading(prev => ({ ...prev, test: true }));
+    try {
+      await axios.post(`${API}/telegram/test`);
+      toast.success('Test message sent! Check your Telegram 📱');
+    } catch (error) {
+      toast.error('Failed to send test message');
+    }
+    setLoading(prev => ({ ...prev, test: false }));
+  };
+  
+  const sendPortfolioToTelegram = async () => {
+    setLoading(prev => ({ ...prev, portfolio: true }));
+    try {
+      await axios.post(`${API}/telegram/portfolio`);
+      toast.success('Portfolio sent to Telegram! 📊');
+    } catch (error) {
+      toast.error('Failed to send portfolio');
+    }
+    setLoading(prev => ({ ...prev, portfolio: false }));
+  };
+  
   const configureCoinbase = async () => {
     if (!coinbaseKey || !coinbaseSecret) {
       toast.error('Please fill both fields');
@@ -1093,10 +1115,36 @@ const SettingsPage = () => {
     <div className="max-w-2xl mx-auto space-y-6" data-testid="settings-page">
       <h1 className="text-2xl font-bold text-white">Settings</h1>
       
+      {/* Telegram Quick Actions */}
+      <div className="bg-gradient-to-br from-blue-600/20 to-indigo-600/20 rounded-xl border border-blue-500/30 p-6">
+        <h2 className="text-lg font-semibold text-white mb-4">📱 Telegram Quick Actions</h2>
+        <p className="text-gray-300 text-sm mb-4">
+          Your Telegram bot is connected! Use these buttons to interact with it.
+        </p>
+        <div className="flex space-x-3">
+          <button
+            onClick={testTelegram}
+            disabled={loading.test}
+            data-testid="test-telegram-button"
+            className="flex-1 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
+          >
+            {loading.test ? 'Sending...' : '🔔 Test Notification'}
+          </button>
+          <button
+            onClick={sendPortfolioToTelegram}
+            disabled={loading.portfolio}
+            data-testid="send-portfolio-telegram-button"
+            className="flex-1 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {loading.portfolio ? 'Sending...' : '📊 Send Portfolio'}
+          </button>
+        </div>
+      </div>
+      
       {/* Telegram Setup */}
       <div className="bg-gray-800 rounded-xl border border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-white">📱 Telegram Bot</h2>
+          <h2 className="text-lg font-semibold text-white">📱 Telegram Bot Configuration</h2>
           <span className={`px-2 py-1 rounded text-xs font-medium ${
             telegramStatus.is_configured 
               ? 'bg-green-600/20 text-green-400' 
@@ -1107,7 +1155,7 @@ const SettingsPage = () => {
         </div>
         
         <p className="text-gray-400 text-sm mb-4">
-          Connect your Telegram bot to receive price alerts and portfolio updates.
+          Update your Telegram bot settings if needed.
         </p>
         
         <div className="space-y-4">
