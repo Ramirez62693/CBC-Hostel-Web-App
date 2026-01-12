@@ -276,7 +276,10 @@ async def check_and_trigger_alerts():
                     {"id": alert['id']},
                     {"$set": {"triggered": True, "is_active": False}}
                 )
-                # TODO: Send Telegram notification if configured
+                # Send Telegram notification
+                direction = "📈 above" if alert['condition'] == 'above' else "📉 below"
+                message = f"🚨 <b>Price Alert Triggered!</b>\n\n{alert['symbol']} is now {direction} your target!\n\n💰 Current Price: ${crypto_price:,.2f}\n🎯 Target: ${alert['target_price']:,.2f}"
+                await send_telegram_message(message)
                 logger.info(f"Alert triggered: {alert['symbol']} hit ${crypto_price}")
 
 # ================== API ENDPOINTS ==================
