@@ -384,9 +384,12 @@ async def execute_trade(trade_request: TradeRequest, background_tasks: Backgroun
     # Check alerts in background
     background_tasks.add_task(check_and_trigger_alerts)
     
+    # Return clean response without MongoDB _id
+    response_trade = {k: v for k, v in trade_doc.items() if k != '_id'}
+    
     return {
         "message": f"Successfully {trade_request.trade_type} {trade_request.quantity} {symbol}",
-        "trade": trade_doc
+        "trade": response_trade
     }
 
 @api_router.get("/trades")
