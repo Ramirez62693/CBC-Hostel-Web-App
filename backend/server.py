@@ -420,6 +420,19 @@ async def execute_trade(trade_request: TradeRequest, background_tasks: Backgroun
     # Check alerts in background
     background_tasks.add_task(check_and_trigger_alerts)
     
+    # Send trade notification to Telegram
+    trade_emoji = "🟢 COMPRA" if trade_request.trade_type == 'buy' else "🔴 VENTA"
+    trade_message = f"""
+{trade_emoji} <b>Trade Ejecutado!</b>
+
+💰 {symbol}: {trade_request.quantity:.6f}
+💵 Precio: ${current_price:,.2f}
+📊 Total: ${total_value:,.2f}
+
+📅 {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}
+"""
+    background_tasks.add_task(send_telegram_message, trade_message)
+    
     # Return clean response without MongoDB _id
     response_trade = {k: v for k, v in trade_doc.items() if k != '_id'}
     
