@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, BackgroundTasks
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,11 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
-
+import httpx
+import asyncio
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -17,54 +18,680 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ.get('DB_NAME', 'crypto_trading_app')]
 
 # Create the main app without a prefix
-app = FastAPI()
+app = FastAPI(title="Crypto Trading Learning Platform")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+# Top 10 Cryptocurrencies
+TOP_CRYPTOS = ['bitcoin', 'ethereum', 'binancecoin', 'solana', 'ripple', 
+               'dogecoin', 'cardano', 'avalanche-2', 'shiba-inu', 'polkadot']
+
+CRYPTO_SYMBOLS = {
+    'bitcoin': 'BTC', 'ethereum': 'ETH', 'binancecoin': 'BNB', 
+    'solana': 'SOL', 'ripple': 'XRP', 'dogecoin': 'DOGE',
+    'cardano': 'ADA', 'avalanche-2': 'AVAX', 'shiba-inu': 'SHIB', 'polkadot': 'DOT'
+}
+
+# Cache for crypto prices
+price_cache = {
+    "prices": {},
+    "last_updated": None
+}
+
+# ================== PYDANTIC MODELS ==================
+
+class UserPortfolio(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
+    user_id: str = "default_user"
+    cash_balance: float = 10000.0  # Starting with $10,000
+    holdings: Dict[str, float] = Field(default_factory=dict)  # {symbol: quantity}
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Trade(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = "default_user"
+    crypto_id: str
+    symbol: str
+    trade_type: str  # 'buy' or 'sell'
+    quantity: float
+    price_at_trade: float
+    total_value: float
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class TradeRequest(BaseModel):
+    crypto_id: str
+    trade_type: str  # 'buy' or 'sell'
+    quantity: float
 
-# Add your routes to the router instead of directly to app
+class PriceAlert(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = "default_user"
+    crypto_id: str
+    symbol: str
+    target_price: float
+    condition: str  # 'above' or 'below'
+    is_active: bool = True
+    triggered: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AlertRequest(BaseModel):
+    crypto_id: str
+    target_price: float
+    condition: str  # 'above' or 'below'
+
+class JournalEntry(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = "default_user"
+    title: str
+    content: str
+    trade_id: Optional[str] = None
+    mood: str = "neutral"  # 'bullish', 'bearish', 'neutral'
+    lessons_learned: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class JournalRequest(BaseModel):
+    title: str
+    content: str
+    trade_id: Optional[str] = None
+    mood: str = "neutral"
+    lessons_learned: Optional[str] = None
+
+class TelegramConfig(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = "default_user"
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+    is_configured: bool = False
+
+class TelegramConfigRequest(BaseModel):
+    bot_token: str
+    chat_id: str
+
+class CoinbaseConfig(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = "default_user"
+    api_key: Optional[str] = None
+    api_secret: Optional[str] = None
+    is_configured: bool = False
+
+class CoinbaseConfigRequest(BaseModel):
+    api_key: str
+    api_secret: str
+
+# ================== HELPER FUNCTIONS ==================
+
+async def fetch_crypto_prices():
+    """Fetch current prices from CoinGecko API"""
+    global price_cache
+    
+    # Check if cache is fresh (less than 30 seconds old)
+    if price_cache["last_updated"]:
+        time_diff = (datetime.now(timezone.utc) - price_cache["last_updated"]).total_seconds()
+        if time_diff < 30 and price_cache["prices"]:
+            return price_cache["prices"]
+    
+    try:
+        ids = ','.join(TOP_CRYPTOS)
+        url = f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids={ids}&order=market_cap_desc&sparkline=true&price_change_percentage=1h,24h,7d"
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, timeout=10.0)
+            if response.status_code == 200:
+                data = response.json()
+                prices = {}
+                for coin in data:
+                    prices[coin['id']] = {
+                        'id': coin['id'],
+                        'symbol': coin['symbol'].upper(),
+                        'name': coin['name'],
+                        'current_price': coin['current_price'],
+                        'market_cap': coin['market_cap'],
+                        'price_change_24h': coin.get('price_change_percentage_24h', 0),
+                        'price_change_1h': coin.get('price_change_percentage_1h_in_currency', 0),
+                        'price_change_7d': coin.get('price_change_percentage_7d_in_currency', 0),
+                        'high_24h': coin.get('high_24h', 0),
+                        'low_24h': coin.get('low_24h', 0),
+                        'total_volume': coin.get('total_volume', 0),
+                        'image': coin.get('image', ''),
+                        'sparkline': coin.get('sparkline_in_7d', {}).get('price', [])[-24:] if coin.get('sparkline_in_7d') else []
+                    }
+                
+                price_cache["prices"] = prices
+                price_cache["last_updated"] = datetime.now(timezone.utc)
+                return prices
+    except Exception as e:
+        logger.error(f"Error fetching prices: {e}")
+    
+    return price_cache.get("prices", {})
+
+async def get_or_create_portfolio(user_id: str = "default_user") -> UserPortfolio:
+    """Get or create user portfolio"""
+    portfolio = await db.portfolios.find_one({"user_id": user_id}, {"_id": 0})
+    if not portfolio:
+        new_portfolio = UserPortfolio(user_id=user_id)
+        doc = new_portfolio.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        doc['updated_at'] = doc['updated_at'].isoformat()
+        await db.portfolios.insert_one(doc)
+        return new_portfolio
+    
+    # Convert datetime strings back to datetime
+    if isinstance(portfolio.get('created_at'), str):
+        portfolio['created_at'] = datetime.fromisoformat(portfolio['created_at'])
+    if isinstance(portfolio.get('updated_at'), str):
+        portfolio['updated_at'] = datetime.fromisoformat(portfolio['updated_at'])
+    
+    return UserPortfolio(**portfolio)
+
+async def check_and_trigger_alerts():
+    """Check price alerts and trigger notifications"""
+    prices = await fetch_crypto_prices()
+    active_alerts = await db.alerts.find({"is_active": True, "triggered": False}, {"_id": 0}).to_list(100)
+    
+    for alert in active_alerts:
+        crypto_price = prices.get(alert['crypto_id'], {}).get('current_price', 0)
+        if crypto_price:
+            should_trigger = False
+            if alert['condition'] == 'above' and crypto_price >= alert['target_price']:
+                should_trigger = True
+            elif alert['condition'] == 'below' and crypto_price <= alert['target_price']:
+                should_trigger = True
+            
+            if should_trigger:
+                await db.alerts.update_one(
+                    {"id": alert['id']},
+                    {"$set": {"triggered": True, "is_active": False}}
+                )
+                # TODO: Send Telegram notification if configured
+                logger.info(f"Alert triggered: {alert['symbol']} hit ${crypto_price}")
+
+# ================== API ENDPOINTS ==================
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Crypto Trading Learning Platform API", "version": "1.0.0"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.get("/prices")
+async def get_prices():
+    """Get current cryptocurrency prices"""
+    prices = await fetch_crypto_prices()
+    return {"prices": list(prices.values()), "last_updated": price_cache.get("last_updated")}
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+@api_router.get("/prices/{crypto_id}")
+async def get_single_price(crypto_id: str):
+    """Get price for a specific cryptocurrency"""
+    prices = await fetch_crypto_prices()
+    if crypto_id not in prices:
+        raise HTTPException(status_code=404, detail="Cryptocurrency not found")
+    return prices[crypto_id]
+
+@api_router.get("/portfolio")
+async def get_portfolio():
+    """Get user's portfolio with current values"""
+    portfolio = await get_or_create_portfolio()
+    prices = await fetch_crypto_prices()
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    # Calculate holdings value
+    holdings_details = []
+    total_holdings_value = 0
     
-    return status_checks
+    for crypto_id, quantity in portfolio.holdings.items():
+        if crypto_id in prices:
+            current_price = prices[crypto_id]['current_price']
+            value = quantity * current_price
+            total_holdings_value += value
+            holdings_details.append({
+                'crypto_id': crypto_id,
+                'symbol': prices[crypto_id]['symbol'],
+                'name': prices[crypto_id]['name'],
+                'quantity': quantity,
+                'current_price': current_price,
+                'value': value,
+                'price_change_24h': prices[crypto_id]['price_change_24h']
+            })
+    
+    total_portfolio_value = portfolio.cash_balance + total_holdings_value
+    
+    return {
+        'id': portfolio.id,
+        'cash_balance': portfolio.cash_balance,
+        'holdings': holdings_details,
+        'total_holdings_value': total_holdings_value,
+        'total_portfolio_value': total_portfolio_value,
+        'initial_balance': 10000.0,
+        'total_pnl': total_portfolio_value - 10000.0,
+        'total_pnl_percentage': ((total_portfolio_value - 10000.0) / 10000.0) * 100
+    }
+
+@api_router.post("/trade")
+async def execute_trade(trade_request: TradeRequest, background_tasks: BackgroundTasks):
+    """Execute a paper trade"""
+    portfolio = await get_or_create_portfolio()
+    prices = await fetch_crypto_prices()
+    
+    if trade_request.crypto_id not in prices:
+        raise HTTPException(status_code=404, detail="Cryptocurrency not found")
+    
+    current_price = prices[trade_request.crypto_id]['current_price']
+    symbol = prices[trade_request.crypto_id]['symbol']
+    total_value = trade_request.quantity * current_price
+    
+    if trade_request.trade_type == 'buy':
+        if total_value > portfolio.cash_balance:
+            raise HTTPException(status_code=400, detail="Insufficient cash balance")
+        
+        # Update portfolio
+        new_cash = portfolio.cash_balance - total_value
+        current_holdings = portfolio.holdings.get(trade_request.crypto_id, 0)
+        new_holdings = current_holdings + trade_request.quantity
+        
+        await db.portfolios.update_one(
+            {"user_id": portfolio.user_id},
+            {
+                "$set": {
+                    "cash_balance": new_cash,
+                    f"holdings.{trade_request.crypto_id}": new_holdings,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }
+            }
+        )
+        
+    elif trade_request.trade_type == 'sell':
+        current_holdings = portfolio.holdings.get(trade_request.crypto_id, 0)
+        if trade_request.quantity > current_holdings:
+            raise HTTPException(status_code=400, detail="Insufficient holdings")
+        
+        # Update portfolio
+        new_cash = portfolio.cash_balance + total_value
+        new_holdings = current_holdings - trade_request.quantity
+        
+        update_dict = {
+            "cash_balance": new_cash,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        if new_holdings > 0:
+            update_dict[f"holdings.{trade_request.crypto_id}"] = new_holdings
+        
+        await db.portfolios.update_one(
+            {"user_id": portfolio.user_id},
+            {"$set": update_dict}
+        )
+        
+        if new_holdings == 0:
+            await db.portfolios.update_one(
+                {"user_id": portfolio.user_id},
+                {"$unset": {f"holdings.{trade_request.crypto_id}": ""}}
+            )
+    else:
+        raise HTTPException(status_code=400, detail="Invalid trade type. Use 'buy' or 'sell'")
+    
+    # Record the trade
+    trade = Trade(
+        crypto_id=trade_request.crypto_id,
+        symbol=symbol,
+        trade_type=trade_request.trade_type,
+        quantity=trade_request.quantity,
+        price_at_trade=current_price,
+        total_value=total_value
+    )
+    
+    trade_doc = trade.model_dump()
+    trade_doc['timestamp'] = trade_doc['timestamp'].isoformat()
+    await db.trades.insert_one(trade_doc)
+    
+    # Check alerts in background
+    background_tasks.add_task(check_and_trigger_alerts)
+    
+    return {
+        "message": f"Successfully {trade_request.trade_type} {trade_request.quantity} {symbol}",
+        "trade": trade_doc
+    }
+
+@api_router.get("/trades")
+async def get_trades():
+    """Get all trades history"""
+    trades = await db.trades.find({"user_id": "default_user"}, {"_id": 0}).sort("timestamp", -1).to_list(100)
+    return {"trades": trades}
+
+@api_router.post("/alerts")
+async def create_alert(alert_request: AlertRequest):
+    """Create a price alert"""
+    prices = await fetch_crypto_prices()
+    
+    if alert_request.crypto_id not in prices:
+        raise HTTPException(status_code=404, detail="Cryptocurrency not found")
+    
+    symbol = prices[alert_request.crypto_id]['symbol']
+    
+    alert = PriceAlert(
+        crypto_id=alert_request.crypto_id,
+        symbol=symbol,
+        target_price=alert_request.target_price,
+        condition=alert_request.condition
+    )
+    
+    alert_doc = alert.model_dump()
+    alert_doc['created_at'] = alert_doc['created_at'].isoformat()
+    await db.alerts.insert_one(alert_doc)
+    
+    return {"message": "Alert created successfully", "alert": alert_doc}
+
+@api_router.get("/alerts")
+async def get_alerts():
+    """Get all price alerts"""
+    alerts = await db.alerts.find({"user_id": "default_user"}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"alerts": alerts}
+
+@api_router.delete("/alerts/{alert_id}")
+async def delete_alert(alert_id: str):
+    """Delete a price alert"""
+    result = await db.alerts.delete_one({"id": alert_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return {"message": "Alert deleted successfully"}
+
+@api_router.post("/journal")
+async def create_journal_entry(entry_request: JournalRequest):
+    """Create a journal entry"""
+    entry = JournalEntry(
+        title=entry_request.title,
+        content=entry_request.content,
+        trade_id=entry_request.trade_id,
+        mood=entry_request.mood,
+        lessons_learned=entry_request.lessons_learned
+    )
+    
+    entry_doc = entry.model_dump()
+    entry_doc['created_at'] = entry_doc['created_at'].isoformat()
+    await db.journal.insert_one(entry_doc)
+    
+    return {"message": "Journal entry created", "entry": entry_doc}
+
+@api_router.get("/journal")
+async def get_journal_entries():
+    """Get all journal entries"""
+    entries = await db.journal.find({"user_id": "default_user"}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"entries": entries}
+
+@api_router.delete("/journal/{entry_id}")
+async def delete_journal_entry(entry_id: str):
+    """Delete a journal entry"""
+    result = await db.journal.delete_one({"id": entry_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"message": "Entry deleted successfully"}
+
+@api_router.post("/reset-portfolio")
+async def reset_portfolio():
+    """Reset portfolio to initial state"""
+    await db.portfolios.delete_many({"user_id": "default_user"})
+    await db.trades.delete_many({"user_id": "default_user"})
+    
+    new_portfolio = await get_or_create_portfolio()
+    return {"message": "Portfolio reset to $10,000", "portfolio": new_portfolio.model_dump()}
+
+@api_router.get("/education")
+async def get_education_modules():
+    """Get trading education modules"""
+    modules = [
+        {
+            "id": "1",
+            "title": "What is Cryptocurrency?",
+            "level": "beginner",
+            "duration": "5 min",
+            "content": """
+# What is Cryptocurrency?
+
+Cryptocurrency is digital or virtual money that uses cryptography for security. Unlike traditional currencies, it operates on decentralized networks using blockchain technology.
+
+## Key Concepts:
+- **Blockchain**: A distributed ledger that records all transactions
+- **Decentralization**: No central authority controls the currency
+- **Mining**: Process of validating transactions and creating new coins
+- **Wallets**: Digital storage for your crypto assets
+
+## Popular Cryptocurrencies:
+1. **Bitcoin (BTC)** - The first and most valuable cryptocurrency
+2. **Ethereum (ETH)** - Platform for smart contracts and DApps
+3. **Solana (SOL)** - Fast, low-cost transactions
+            """,
+            "quiz": [
+                {"question": "What technology does cryptocurrency use?", "options": ["Blockchain", "Cloud", "AI", "VPN"], "answer": 0},
+                {"question": "Who controls Bitcoin?", "options": ["Banks", "Governments", "No one (decentralized)", "Elon Musk"], "answer": 2}
+            ]
+        },
+        {
+            "id": "2",
+            "title": "Understanding Market Orders",
+            "level": "beginner",
+            "duration": "8 min",
+            "content": """
+# Understanding Market Orders
+
+When trading crypto, you'll use different types of orders to buy and sell.
+
+## Types of Orders:
+
+### 1. Market Order
+Execute immediately at the current market price.
+- **Pros**: Fast execution
+- **Cons**: Price may vary slightly
+
+### 2. Limit Order
+Set a specific price at which to buy or sell.
+- **Pros**: Control over price
+- **Cons**: May not execute
+
+### 3. Stop-Loss Order
+Automatically sell when price drops to a certain level.
+- Used to limit potential losses
+
+## Example:
+If Bitcoin is $65,000:
+- Market Buy: Buy now at ~$65,000
+- Limit Buy at $60,000: Only buy if price drops to $60,000
+            """,
+            "quiz": [
+                {"question": "Which order type executes immediately?", "options": ["Limit Order", "Market Order", "Stop Order", "None"], "answer": 1},
+                {"question": "What is a stop-loss used for?", "options": ["Making profit", "Limiting losses", "Buying more", "Nothing"], "answer": 1}
+            ]
+        },
+        {
+            "id": "3",
+            "title": "Reading Candlestick Charts",
+            "level": "intermediate",
+            "duration": "12 min",
+            "content": """
+# Reading Candlestick Charts
+
+Candlestick charts show price movement over time and are essential for technical analysis.
+
+## Anatomy of a Candlestick:
+- **Body**: Shows opening and closing prices
+- **Wicks/Shadows**: Show highest and lowest prices
+- **Green/White**: Price went UP (close > open)
+- **Red/Black**: Price went DOWN (close < open)
+
+## Common Patterns:
+
+### Bullish Patterns (Price might go UP):
+- **Hammer**: Small body, long lower wick
+- **Bullish Engulfing**: Large green candle after red
+- **Morning Star**: Three-candle reversal pattern
+
+### Bearish Patterns (Price might go DOWN):
+- **Shooting Star**: Small body, long upper wick
+- **Bearish Engulfing**: Large red candle after green
+- **Evening Star**: Opposite of morning star
+
+## Tips:
+- Look at multiple timeframes
+- Combine with volume analysis
+- Never rely on just one indicator
+            """,
+            "quiz": [
+                {"question": "What does a green candlestick mean?", "options": ["Price went down", "Price went up", "No change", "Market closed"], "answer": 1},
+                {"question": "What pattern signals potential upward movement?", "options": ["Shooting Star", "Hammer", "Evening Star", "None"], "answer": 1}
+            ]
+        },
+        {
+            "id": "4",
+            "title": "Risk Management Basics",
+            "level": "intermediate",
+            "duration": "10 min",
+            "content": """
+# Risk Management Basics
+
+The most important skill in trading is managing risk. Even the best traders lose sometimes.
+
+## Golden Rules:
+
+### 1. Never Risk More Than You Can Afford to Lose
+- Only invest money you won't need
+- Start small while learning
+
+### 2. Position Sizing
+- Never put all your money in one trade
+- Common rule: Risk only 1-2% per trade
+
+### 3. Diversification
+- Don't put all eggs in one basket
+- Spread across different cryptocurrencies
+
+### 4. Set Stop-Losses
+- Always have an exit plan
+- Decide your max loss BEFORE entering a trade
+
+## Risk/Reward Ratio:
+Aim for at least 1:2 risk/reward
+- If risking $100, target at least $200 profit
+
+## Example Position Size:
+- Portfolio: $10,000
+- Risk per trade: 2% = $200
+- If stop-loss is 10% from entry, position size = $2,000
+            """,
+            "quiz": [
+                {"question": "What percentage should you risk per trade?", "options": ["50%", "25%", "1-2%", "100%"], "answer": 2},
+                {"question": "What is a good risk/reward ratio?", "options": ["1:1", "2:1", "1:2 or better", "Doesn't matter"], "answer": 2}
+            ]
+        },
+        {
+            "id": "5",
+            "title": "Technical Indicators",
+            "level": "intermediate",
+            "duration": "15 min",
+            "content": """
+# Technical Indicators
+
+Technical indicators help analyze price trends and make trading decisions.
+
+## Popular Indicators:
+
+### 1. Moving Averages (MA)
+- Shows average price over a period
+- **SMA**: Simple Moving Average
+- **EMA**: Exponential Moving Average (reacts faster)
+- Golden Cross: Short MA crosses above long MA (bullish)
+- Death Cross: Short MA crosses below long MA (bearish)
+
+### 2. RSI (Relative Strength Index)
+- Measures momentum (0-100 scale)
+- Above 70: Overbought (might fall)
+- Below 30: Oversold (might rise)
+
+### 3. MACD
+- Shows trend direction and momentum
+- Signal line crossovers indicate buy/sell opportunities
+
+### 4. Bollinger Bands
+- Shows volatility
+- Price near upper band: potentially overbought
+- Price near lower band: potentially oversold
+
+## Important:
+- No indicator is 100% accurate
+- Use multiple indicators together
+- Always consider the overall trend
+            """,
+            "quiz": [
+                {"question": "What does RSI above 70 indicate?", "options": ["Oversold", "Overbought", "Neutral", "Trending"], "answer": 1},
+                {"question": "What is a Golden Cross?", "options": ["Price hits all-time high", "Short MA crosses above long MA", "Two red candles", "None"], "answer": 1}
+            ]
+        }
+    ]
+    return {"modules": modules}
+
+# Telegram Configuration
+@api_router.post("/telegram/configure")
+async def configure_telegram(config: TelegramConfigRequest):
+    """Configure Telegram bot"""
+    telegram_config = TelegramConfig(
+        bot_token=config.bot_token,
+        chat_id=config.chat_id,
+        is_configured=True
+    )
+    
+    await db.telegram_config.update_one(
+        {"user_id": "default_user"},
+        {"$set": telegram_config.model_dump()},
+        upsert=True
+    )
+    
+    return {"message": "Telegram configured successfully", "is_configured": True}
+
+@api_router.get("/telegram/status")
+async def get_telegram_status():
+    """Get Telegram configuration status"""
+    config = await db.telegram_config.find_one({"user_id": "default_user"}, {"_id": 0})
+    if config:
+        return {"is_configured": config.get('is_configured', False), "chat_id": config.get('chat_id')}
+    return {"is_configured": False}
+
+# Coinbase Configuration
+@api_router.post("/coinbase/configure")
+async def configure_coinbase(config: CoinbaseConfigRequest):
+    """Configure Coinbase API"""
+    coinbase_config = CoinbaseConfig(
+        api_key=config.api_key,
+        api_secret=config.api_secret,
+        is_configured=True
+    )
+    
+    await db.coinbase_config.update_one(
+        {"user_id": "default_user"},
+        {"$set": coinbase_config.model_dump()},
+        upsert=True
+    )
+    
+    return {"message": "Coinbase configured successfully", "is_configured": True}
+
+@api_router.get("/coinbase/status")
+async def get_coinbase_status():
+    """Get Coinbase configuration status"""
+    config = await db.coinbase_config.find_one({"user_id": "default_user"}, {"_id": 0})
+    if config:
+        return {"is_configured": config.get('is_configured', False)}
+    return {"is_configured": False}
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -76,13 +703,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
