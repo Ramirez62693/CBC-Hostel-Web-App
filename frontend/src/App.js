@@ -1029,7 +1029,7 @@ const SettingsPage = () => {
   const [coinbaseKey, setCoinbaseKey] = useState('');
   const [coinbaseSecret, setCoinbaseSecret] = useState('');
   const [coinbaseStatus, setCoinbaseStatus] = useState({ is_configured: false });
-  const [loading, setLoading] = useState({ telegram: false, coinbase: false, test: false, portfolio: false });
+  const [loading, setLoading] = useState({ telegram: false, coinbase: false, test: false, portfolio: false, prices: false });
   
   useEffect(() => {
     const fetchStatuses = async () => {
@@ -1090,6 +1090,17 @@ const SettingsPage = () => {
     setLoading(prev => ({ ...prev, portfolio: false }));
   };
   
+  const sendPricesToTelegram = async () => {
+    setLoading(prev => ({ ...prev, prices: true }));
+    try {
+      await axios.post(`${API}/telegram/prices`);
+      toast.success('Prices sent to Telegram! 📈');
+    } catch (error) {
+      toast.error('Failed to send prices');
+    }
+    setLoading(prev => ({ ...prev, prices: false }));
+  };
+  
   const configureCoinbase = async () => {
     if (!coinbaseKey || !coinbaseSecret) {
       toast.error('Please fill both fields');
@@ -1119,24 +1130,32 @@ const SettingsPage = () => {
       <div className="bg-gradient-to-br from-blue-600/20 to-indigo-600/20 rounded-xl border border-blue-500/30 p-6">
         <h2 className="text-lg font-semibold text-white mb-4">📱 Telegram Quick Actions</h2>
         <p className="text-gray-300 text-sm mb-4">
-          Your Telegram bot is connected! Use these buttons to interact with it.
+          Send updates to your Telegram instantly!
         </p>
-        <div className="flex space-x-3">
+        <div className="grid grid-cols-3 gap-3">
           <button
             onClick={testTelegram}
             disabled={loading.test}
             data-testid="test-telegram-button"
-            className="flex-1 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 text-sm"
           >
-            {loading.test ? 'Sending...' : '🔔 Test Notification'}
+            {loading.test ? '...' : '🔔 Test'}
           </button>
           <button
             onClick={sendPortfolioToTelegram}
             disabled={loading.portfolio}
             data-testid="send-portfolio-telegram-button"
-            className="flex-1 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50"
+            className="py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 text-sm"
           >
-            {loading.portfolio ? 'Sending...' : '📊 Send Portfolio'}
+            {loading.portfolio ? '...' : '💼 Portfolio'}
+          </button>
+          <button
+            onClick={sendPricesToTelegram}
+            disabled={loading.prices}
+            data-testid="send-prices-telegram-button"
+            className="py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 text-sm"
+          >
+            {loading.prices ? '...' : '📈 Prices'}
           </button>
         </div>
       </div>
