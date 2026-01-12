@@ -826,6 +826,30 @@ async def send_portfolio_telegram():
     else:
         raise HTTPException(status_code=500, detail="Failed to send message.")
 
+# Send market prices to Telegram
+@api_router.post("/telegram/prices")
+async def send_prices_telegram():
+    """Send top crypto prices to Telegram"""
+    prices = await fetch_crypto_prices()
+    
+    prices_text = ""
+    for crypto_id in TOP_CRYPTOS[:10]:
+        if crypto_id in prices:
+            coin = prices[crypto_id]
+            change_emoji = "🟢" if coin['price_change_24h'] >= 0 else "🔴"
+            prices_text += f"{change_emoji} <b>{coin['symbol']}</b>: ${coin['current_price']:,.2f} ({coin['price_change_24h']:+.2f}%)\n"
+    
+    message = f"""📈 <b>Crypto Prices Update</b>
+
+{prices_text}
+⏰ {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"""
+    
+    success = await send_telegram_message(message)
+    if success:
+        return {"message": "Prices sent to Telegram!", "success": True}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to send message.")
+
 # Include the router in the main app
 app.include_router(api_router)
 
