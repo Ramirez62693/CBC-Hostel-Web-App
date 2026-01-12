@@ -759,6 +759,60 @@ async def get_coinbase_status():
         return {"is_configured": config.get('is_configured', False)}
     return {"is_configured": False}
 
+# Telegram Test Endpoint
+@api_router.post("/telegram/test")
+async def test_telegram():
+    """Send a test message to Telegram"""
+    message = "🤖 <b>CryptoTrader Bot Connected!</b>\n\n✅ Your Telegram notifications are working!\n\nYou'll receive:\n• Price alert notifications\n• Trade confirmations\n• Portfolio updates"
+    
+    success = await send_telegram_message(message)
+    if success:
+        return {"message": "Test message sent! Check your Telegram.", "success": True}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to send message. Check your bot token and chat ID.")
+
+# Get portfolio summary via Telegram
+@api_router.post("/telegram/portfolio")
+async def send_portfolio_telegram():
+    """Send portfolio summary to Telegram"""
+    portfolio = await get_or_create_portfolio()
+    prices = await fetch_crypto_prices()
+    
+    # Calculate holdings
+    holdings_text = ""
+    total_holdings_value = 0
+    
+    for crypto_id, quantity in portfolio.holdings.items():
+        if crypto_id in prices:
+            current_price = prices[crypto_id]['current_price']
+            value = quantity * current_price
+            total_holdings_value += value
+            symbol = prices[crypto_id]['symbol']
+            holdings_text += f"• {symbol}: {quantity:.6f} (${value:,.2f})\n"
+    
+    total_portfolio_value = portfolio.cash_balance + total_holdings_value
+    pnl = total_portfolio_value - 10000.0
+    pnl_pct = (pnl / 10000.0) * 100
+    
+    pnl_emoji = "📈" if pnl >= 0 else "📉"
+    
+    message = f"""📊 <b>Your Portfolio Summary</b>
+
+💰 <b>Total Value:</b> ${total_portfolio_value:,.2f}
+💵 <b>Cash:</b> ${portfolio.cash_balance:,.2f}
+📦 <b>Holdings:</b> ${total_holdings_value:,.2f}
+
+{pnl_emoji} <b>P&L:</b> ${pnl:,.2f} ({pnl_pct:+.2f}%)
+
+<b>Holdings:</b>
+{holdings_text if holdings_text else "No holdings yet"}"""
+    
+    success = await send_telegram_message(message)
+    if success:
+        return {"message": "Portfolio sent to Telegram!", "success": True}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to send message.")
+
 # Include the router in the main app
 app.include_router(api_router)
 
