@@ -209,6 +209,35 @@ async def fetch_crypto_prices():
     
     return price_cache.get("prices", FALLBACK_PRICES)
 
+async def send_telegram_message(message: str, chat_id: str = None):
+    """Send a message via Telegram bot"""
+    bot_token = TELEGRAM_BOT_TOKEN
+    target_chat_id = chat_id or TELEGRAM_CHAT_ID
+    
+    if not bot_token or not target_chat_id:
+        logger.warning("Telegram not configured - missing bot token or chat ID")
+        return False
+    
+    try:
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {
+            "chat_id": target_chat_id,
+            "text": message,
+            "parse_mode": "HTML"
+        }
+        
+        async with httpx.AsyncClient() as http_client:
+            response = await http_client.post(url, json=payload, timeout=10.0)
+            if response.status_code == 200:
+                logger.info(f"Telegram message sent successfully")
+                return True
+            else:
+                logger.error(f"Telegram API error: {response.text}")
+                return False
+    except Exception as e:
+        logger.error(f"Error sending Telegram message: {e}")
+        return False
+
 async def get_or_create_portfolio(user_id: str = "default_user") -> UserPortfolio:
     """Get or create user portfolio"""
     portfolio = await db.portfolios.find_one({"user_id": user_id}, {"_id": 0})
