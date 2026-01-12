@@ -419,7 +419,9 @@ async def create_alert(alert_request: AlertRequest):
     alert_doc['created_at'] = alert_doc['created_at'].isoformat()
     await db.alerts.insert_one(alert_doc)
     
-    return {"message": "Alert created successfully", "alert": alert_doc}
+    # Remove MongoDB _id for JSON response
+    response_alert = {k: v for k, v in alert_doc.items() if k != '_id'}
+    return {"message": "Alert created successfully", "alert": response_alert}
 
 @api_router.get("/alerts")
 async def get_alerts():
