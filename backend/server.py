@@ -153,21 +153,21 @@ class CoinbaseConfigRequest(BaseModel):
 # ================== HELPER FUNCTIONS ==================
 
 async def fetch_crypto_prices():
-    """Fetch current prices from CoinGecko API"""
+    """Fetch current prices from CoinGecko API with fallback"""
     global price_cache
     
-    # Check if cache is fresh (less than 30 seconds old)
+    # Check if cache is fresh (less than 60 seconds old)
     if price_cache["last_updated"]:
         time_diff = (datetime.now(timezone.utc) - price_cache["last_updated"]).total_seconds()
-        if time_diff < 30 and price_cache["prices"]:
+        if time_diff < 60 and price_cache["prices"]:
             return price_cache["prices"]
     
     try:
         ids = ','.join(TOP_CRYPTOS)
         url = f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids={ids}&order=market_cap_desc&sparkline=true&price_change_percentage=1h,24h,7d"
         
-        async with httpx.AsyncClient() as client:
-            response = await client.get(url, timeout=10.0)
+        async with httpx.AsyncClient() as http_client:
+            response = await http_client.get(url, timeout=10.0)
             if response.status_code == 200:
                 data = response.json()
                 prices = {}
@@ -190,11 +190,20 @@ async def fetch_crypto_prices():
                 
                 price_cache["prices"] = prices
                 price_cache["last_updated"] = datetime.now(timezone.utc)
+                logger.info("Successfully fetched live prices from CoinGecko")
                 return prices
+            else:
+                logger.warning(f"CoinGecko API returned status {response.status_code}, using fallback prices")
     except Exception as e:
         logger.error(f"Error fetching prices: {e}")
     
-    return price_cache.get("prices", {})
+    # Use fallback prices if API fails
+    if not price_cache.get("prices"):
+        logger.info("Using fallback prices")
+        price_cache["prices"] = FALLBACK_PRICES.copy()
+        price_cache["last_updated"] = datetime.now(timezone.utc)
+    
+    return price_cache.get("prices", FALLBACK_PRICES)
 
 async def get_or_create_portfolio(user_id: str = "default_user") -> UserPortfolio:
     """Get or create user portfolio"""
