@@ -1029,7 +1029,7 @@ const SettingsPage = () => {
   const [coinbaseKey, setCoinbaseKey] = useState('');
   const [coinbaseSecret, setCoinbaseSecret] = useState('');
   const [coinbaseStatus, setCoinbaseStatus] = useState({ is_configured: false });
-  const [loading, setLoading] = useState({ telegram: false, coinbase: false, test: false, portfolio: false, prices: false });
+  const [loading, setLoading] = useState({ telegram: false, coinbase: false, test: false, portfolio: false, prices: false, report: false, bigMoves: false });
   
   useEffect(() => {
     const fetchStatuses = async () => {
@@ -1101,6 +1101,28 @@ const SettingsPage = () => {
     setLoading(prev => ({ ...prev, prices: false }));
   };
   
+  const sendMarketReport = async () => {
+    setLoading(prev => ({ ...prev, report: true }));
+    try {
+      await axios.post(`${API}/telegram/market-report`);
+      toast.success('Market report sent! 📊');
+    } catch (error) {
+      toast.error('Failed to send report');
+    }
+    setLoading(prev => ({ ...prev, report: false }));
+  };
+  
+  const sendBigMoves = async () => {
+    setLoading(prev => ({ ...prev, bigMoves: true }));
+    try {
+      await axios.post(`${API}/telegram/big-moves`);
+      toast.success('Big moves alert sent! 🚨');
+    } catch (error) {
+      toast.error('Failed to send alert');
+    }
+    setLoading(prev => ({ ...prev, bigMoves: false }));
+  };
+  
   const configureCoinbase = async () => {
     if (!coinbaseKey || !coinbaseSecret) {
       toast.error('Please fill both fields');
@@ -1128,10 +1150,26 @@ const SettingsPage = () => {
       
       {/* Telegram Quick Actions */}
       <div className="bg-gradient-to-br from-blue-600/20 to-indigo-600/20 rounded-xl border border-blue-500/30 p-6">
-        <h2 className="text-lg font-semibold text-white mb-4">📱 Telegram Quick Actions</h2>
+        <h2 className="text-lg font-semibold text-white mb-2">📱 Telegram Alerts</h2>
         <p className="text-gray-300 text-sm mb-4">
-          Send updates to your Telegram instantly!
+          Envía actualizaciones a tu Telegram al instante
         </p>
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <button
+            onClick={sendMarketReport}
+            disabled={loading.report}
+            className="py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-lg font-medium hover:from-purple-700 hover:to-indigo-700 disabled:opacity-50 text-sm"
+          >
+            {loading.report ? '...' : '📊 Reporte Completo'}
+          </button>
+          <button
+            onClick={sendBigMoves}
+            disabled={loading.bigMoves}
+            className="py-3 bg-gradient-to-r from-red-600 to-orange-600 text-white rounded-lg font-medium hover:from-red-700 hover:to-orange-700 disabled:opacity-50 text-sm"
+          >
+            {loading.bigMoves ? '...' : '🚨 Big Moves'}
+          </button>
+        </div>
         <div className="grid grid-cols-3 gap-3">
           <button
             onClick={testTelegram}
@@ -1155,7 +1193,7 @@ const SettingsPage = () => {
             data-testid="send-prices-telegram-button"
             className="py-3 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 disabled:opacity-50 text-sm"
           >
-            {loading.prices ? '...' : '📈 Prices'}
+            {loading.prices ? '...' : '📈 Precios'}
           </button>
         </div>
       </div>
