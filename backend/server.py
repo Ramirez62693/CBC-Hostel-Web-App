@@ -452,7 +452,9 @@ async def create_journal_entry(entry_request: JournalRequest):
     entry_doc['created_at'] = entry_doc['created_at'].isoformat()
     await db.journal.insert_one(entry_doc)
     
-    return {"message": "Journal entry created", "entry": entry_doc}
+    # Remove MongoDB _id for JSON response
+    response_entry = {k: v for k, v in entry_doc.items() if k != '_id'}
+    return {"message": "Journal entry created", "entry": response_entry}
 
 @api_router.get("/journal")
 async def get_journal_entries():
