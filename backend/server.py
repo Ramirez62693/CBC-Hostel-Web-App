@@ -829,20 +829,63 @@ async def send_portfolio_telegram():
 # Send market prices to Telegram
 @api_router.post("/telegram/prices")
 async def send_prices_telegram():
-    """Send top crypto prices to Telegram"""
+    """Send detailed crypto prices to Telegram with visual bars"""
     prices = await fetch_crypto_prices()
+    
+    def make_bar(change):
+        """Create visual bar for price change"""
+        if change is None:
+            return "░░░░░"
+        
+        # Normalize to -5 to +5 range for display
+        bars = min(max(int(change / 2), -5), 5)
+        
+        if bars >= 0:
+            return "▓" * bars + "░" * (5 - bars) + f" +{abs(change):.1f}%"
+        else:
+            return "░" * (5 + bars) + "▓" * abs(bars) + f" -{abs(change):.1f}%"
+    
+    def trend_arrow(change):
+        if change is None:
+            return "➡️"
+        if change > 5:
+            return "🚀"
+        elif change > 2:
+            return "📈"
+        elif change > 0:
+            return "↗️"
+        elif change > -2:
+            return "↘️"
+        elif change > -5:
+            return "📉"
+        else:
+            return "💥"
     
     prices_text = ""
     for crypto_id in TOP_CRYPTOS[:10]:
         if crypto_id in prices:
             coin = prices[crypto_id]
-            change_emoji = "🟢" if coin['price_change_24h'] >= 0 else "🔴"
-            prices_text += f"{change_emoji} <b>{coin['symbol']}</b>: ${coin['current_price']:,.2f} ({coin['price_change_24h']:+.2f}%)\n"
+            change_24h = coin.get('price_change_24h', 0) or 0
+            change_7d = coin.get('price_change_7d', 0) or 0
+            
+            arrow = trend_arrow(change_24h)
+            bar_24h = make_bar(change_24h)
+            
+            prices_text += f"""
+{arrow} <b>{coin['symbol']}</b> ${coin['current_price']:,.2f}
+   24h: {bar_24h}
+   7d:  {"🟢" if change_7d >= 0 else "🔴"} {change_7d:+.1f}%
+   H: ${coin.get('high_24h', 0):,.2f} | L: ${coin.get('low_24h', 0):,.2f}
+"""
     
-    message = f"""📈 <b>Crypto Prices Update</b>
-
+    message = f"""📊 <b>CRYPTO MARKET UPDATE</b>
+━━━━━━━━━━━━━━━━━━
 {prices_text}
-⏰ {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"""
+━━━━━━━━━━━━━━━━━━
+⏰ {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}
+
+📈 = Subiendo | 📉 = Bajando
+🚀 = +5% | 💥 = -5%"""
     
     success = await send_telegram_message(message)
     if success:
