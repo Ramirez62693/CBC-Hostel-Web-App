@@ -1066,22 +1066,44 @@ async def send_market_report_telegram():
 async def send_investment_recommendations():
     """Send investment recommendations with 1-year historical comparison"""
     
-    # Get current prices
+    # Get current prices from CoinGecko
     prices = await fetch_crypto_prices()
     
-    # Historical prices (approximate - 1 year ago estimates based on market data)
-    historical_prices_1y = {
-        'bitcoin': 42000,
-        'ethereum': 2200,
-        'binancecoin': 310,
-        'solana': 95,
-        'ripple': 0.55,
-        'dogecoin': 0.08,
-        'cardano': 0.35,
-        'avalanche-2': 28,
-        'shiba-inu': 0.000009,
-        'polkadot': 6.5
-    }
+    # Try to get historical data from CoinCap API (free, no key needed)
+    async def get_coincap_history(coin_id: str):
+        """Get 1 year historical data from CoinCap"""
+        coincap_ids = {
+            'bitcoin': 'bitcoin',
+            'ethereum': 'ethereum',
+            'binancecoin': 'binance-coin',
+            'solana': 'solana',
+            'ripple': 'xrp',
+            'dogecoin': 'dogecoin',
+            'cardano': 'cardano',
+            'avalanche-2': 'avalanche',
+            'shiba-inu': 'shiba-inu',
+            'polkadot': 'polkadot'
+        }
+        
+        try:
+            cap_id = coincap_ids.get(coin_id, coin_id)
+            # Get data from 1 year ago (365 days in milliseconds)
+            end = int(datetime.now(timezone.utc).timestamp() * 1000)
+            start = end - (365 * 24 * 60 * 60 * 1000)
+            
+            url = f"https://api.coincap.io/v2/assets/{cap_id}/history?interval=d1&start={start}&end={end}"
+            
+            async with httpx.AsyncClient() as http_client:
+                response = await http_client.get(url, timeout=10.0)
+                if response.status_code == 200:
+                    data = response.json()
+                    history = data.get('data', [])
+                    if len(history) > 0:
+                        price_1y_ago = float(history[0]['priceUsd'])
+                        return price_1y_ago
+        except Exception as e:
+            logger.error(f"CoinCap error for {coin_id}: {e}")
+        return None
     
     recommendations = []
     
@@ -1094,8 +1116,18 @@ async def send_investment_recommendations():
             change_24h = coin.get('price_change_24h', 0) or 0
             change_7d = coin.get('price_change_7d', 0) or 0
             
-            # Calculate 1-year change
-            price_1y_ago = historical_prices_1y.get(crypto_id, current_price)
+            # Try to get real 1-year price from CoinCap
+            price_1y_ago = await get_coincap_history(crypto_id)
+            
+            # Fallback estimates if API fails
+            if price_1y_ago is None:
+                fallback_prices = {
+                    'bitcoin': 42000, 'ethereum': 2200, 'binancecoin': 310,
+                    'solana': 95, 'ripple': 0.55, 'dogecoin': 0.08,
+                    'cardano': 0.35, 'avalanche-2': 28, 'shiba-inu': 0.000009, 'polkadot': 6.5
+                }
+                price_1y_ago = fallback_prices.get(crypto_id, current_price * 0.7)
+            
             change_1y = ((current_price - price_1y_ago) / price_1y_ago) * 100
             
             # Score based on trends
@@ -1129,19 +1161,19 @@ async def send_investment_recommendations():
     details = ""
     for i, rec in enumerate(top3):
         medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉"
-        trend_1y = "🟢" if rec['change_1y'] >= 0 else "🔴"
         
         # Growth bar
         change = rec['change_1y']
-        if change > 200: bar = "▓▓▓▓▓▓▓▓▓▓"
-        elif change > 100: bar = "▓▓▓▓▓▓▓▓░░"
-        elif change > 50: bar = "▓▓▓▓▓▓░░░░"
-        elif change > 0: bar = "▓▓▓▓░░░░░░"
-        else: bar = "▓▓░░░░░░░░"
+        if change > 200: bar = "▓▓▓▓▓▓▓▓▓▓ 🚀"
+        elif change > 100: bar = "▓▓▓▓▓▓▓▓░░ 📈"
+        elif change > 50: bar = "▓▓▓▓▓▓░░░░ ↗️"
+        elif change > 0: bar = "▓▓▓▓░░░░░░ →"
+        else: bar = "▓▓░░░░░░░░ 📉"
         
         details += f"""
 {medal} <b>{rec['symbol']}</b> ${rec['price']:,.2f}
 {bar} {rec['change_1y']:+.0f}% (1 año)
+24h: {rec['change_24h']:+.1f}% | 7d: {rec['change_7d']:+.1f}%
 """
     
     message = f"""💎 <b>TOP 3 PARA INVERTIR</b>
@@ -1152,7 +1184,7 @@ async def send_investment_recommendations():
 ━━━━━━━━━━━━━━━━━━━━━
 {details}
 ━━━━━━━━━━━━━━━━━━━━━
-⚠️ <i>NO es consejo financiero</i>
+📊 Datos: CoinGecko + CoinCap
 ⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
     
     success = await send_telegram_message(message)
