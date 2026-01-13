@@ -1293,6 +1293,43 @@ def make_trend_bar(change):
     elif change > -50: return "███░░░░░░░ 📉"
     else: return "██░░░░░░░░ 💥"
 
+async def get_ai_prediction(crypto_data: list):
+    """Get AI prediction for best crypto to invest"""
+    try:
+        # Prepare data summary for AI
+        data_summary = "Análisis de criptomonedas:\n\n"
+        for coin in crypto_data:
+            data_summary += f"""
+{coin['symbol']}:
+- Precio actual: ${coin['price']:,.2f}
+- Cambio 1h: {coin['change_1h']:+.2f}%
+- Cambio 24h: {coin['change_24h']:+.2f}%
+- Cambio 7d: {coin['change_7d']:+.2f}%
+- Cambio 1 año: {coin['change_1y']:+.1f}%
+- Momentum score: {coin['score']}
+"""
+        
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"crypto-prediction-{datetime.now().strftime('%Y%m%d%H%M')}",
+            system_message="""Eres un analista experto en criptomonedas. Analiza los datos y da una predicción corta.
+            
+Responde SOLO en este formato exacto (máximo 3 líneas):
+🎯 PREDICCIÓN: [SÍMBOLO] - [razón corta de 5-8 palabras]
+📈 Momentum: [Fuerte/Medio/Débil]
+⚡ Señal: [COMPRAR/ESPERAR/PRECAUCIÓN]"""
+        ).with_model("openai", "gpt-4.1-mini")
+        
+        user_message = UserMessage(
+            text=f"Analiza estos datos y predice cuál es la mejor crypto para invertir ahora:\n{data_summary}"
+        )
+        
+        response = await chat.send_message(user_message)
+        return response.strip()
+    except Exception as e:
+        logger.error(f"AI prediction error: {e}")
+        return None
+
 async def auto_notification_loop():
     """Background loop for automatic notifications"""
     
