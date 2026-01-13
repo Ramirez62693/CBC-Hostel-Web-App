@@ -1355,6 +1355,10 @@ async def auto_notification_loop():
             recommendations.sort(key=lambda x: x['score'], reverse=True)
             top3 = recommendations[:3]
             
+            # Best coin to invest
+            best = top3[0]
+            best_text = f"🪙 <b>Mejor para invertir: {best['symbol']}</b> ${best['price']:,.0f}"
+            
             # Top 3 with trend bars
             top3_text = ""
             medals = ["🥇", "🥈", "🥉"]
@@ -1368,7 +1372,8 @@ async def auto_notification_loop():
 {price_text}
 💎 <b>TOP 3 INVERTIR</b>
 ━━━━━━━━━━━━━━━━━━━
-{top3_text}"""
+{top3_text}
+{best_text}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
