@@ -1261,6 +1261,13 @@ app.add_middleware(
 last_known_prices = {}
 auto_alerts_enabled = True
 
+# Historical prices for 1-year comparison
+HISTORICAL_PRICES_1Y = {
+    'bitcoin': 42000, 'ethereum': 2200, 'binancecoin': 310,
+    'solana': 95, 'ripple': 0.55, 'dogecoin': 0.08,
+    'cardano': 0.35, 'avalanche-2': 28, 'shiba-inu': 0.000009, 'polkadot': 6.5
+}
+
 async def auto_notification_loop():
     """Background loop for automatic notifications"""
     
@@ -1278,7 +1285,8 @@ async def auto_notification_loop():
             # Get current prices
             prices = await fetch_crypto_prices()
             
-            # Build price update message
+            # Calculate scores for Top 3
+            recommendations = []
             price_text = ""
             alerts = []
             
@@ -1289,6 +1297,27 @@ async def auto_notification_loop():
                     symbol = coin['symbol']
                     change_1h = coin.get('price_change_1h', 0) or 0
                     change_24h = coin.get('price_change_24h', 0) or 0
+                    change_7d = coin.get('price_change_7d', 0) or 0
+                    
+                    # Calculate 1-year change
+                    price_1y = HISTORICAL_PRICES_1Y.get(crypto_id, current_price)
+                    change_1y = ((current_price - price_1y) / price_1y) * 100
+                    
+                    # Score for ranking
+                    score = 0
+                    if change_24h > 0: score += 1
+                    if change_7d > 0: score += 2
+                    if change_1y > 50: score += 3
+                    if change_1y > 100: score += 2
+                    if change_24h < -5: score -= 2
+                    
+                    recommendations.append({
+                        'symbol': symbol,
+                        'price': current_price,
+                        'change_24h': change_24h,
+                        'change_1y': change_1y,
+                        'score': score
+                    })
                     
                     # Price line
                     emoji = "🟢" if change_24h >= 0 else "🔴"
@@ -1297,27 +1326,35 @@ async def auto_notification_loop():
                     # Check for big moves
                     if abs(change_1h) > 3:
                         direction = "🚀" if change_1h > 0 else "💥"
-                        alerts.append(f"{direction} {symbol} {change_1h:+.1f}% en 1h!")
-                    
-                    # Track price changes
-                    if crypto_id in last_known_prices:
-                        last_price = last_known_prices[crypto_id]
-                        if last_price > 0:
-                            change = ((current_price - last_price) / last_price) * 100
-                            if abs(change) > 1.5:
-                                direction = "📈" if change > 0 else "📉"
-                                alerts.append(f"{direction} {symbol} {change:+.1f}% desde hace 5min")
+                        alerts.append(f"{direction} {symbol} {change_1h:+.1f}%")
                     
                     last_known_prices[crypto_id] = current_price
             
-            # Send ONLY prices (clean format)
+            # Sort and get Top 3
+            recommendations.sort(key=lambda x: x['score'], reverse=True)
+            top3 = recommendations[:3]
+            
+            # Top 3 line
+            top3_text = f"🥇 {top3[0]['symbol']} | 🥈 {top3[1]['symbol']} | 🥉 {top3[2]['symbol']}"
+            
+            # Top 3 details
+            top3_details = ""
+            for i, rec in enumerate(top3):
+                medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉"
+                top3_details += f"{medal} {rec['symbol']} ${rec['price']:,.0f} ({rec['change_1y']:+.0f}% 1año)\n"
+            
+            # Alert section
             alert_section = ""
             if alerts:
-                alert_section = "\n🚨 " + " | ".join(alerts[:3]) + "\n"
+                alert_section = f"\n🚨 {' | '.join(alerts[:2])}\n"
             
             message = f"""📊 <b>CRYPTO</b> {datetime.now(timezone.utc).strftime('%H:%M')}
 ━━━━━━━━━━━━━━
-{price_text}{alert_section}"""
+{price_text}
+💎 <b>TOP 3 INVERTIR</b>
+{top3_text}
+
+{top3_details}{alert_section}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
