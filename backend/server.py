@@ -1128,96 +1128,25 @@ app.add_middleware(
 # Store last prices for comparison
 last_known_prices = {}
 auto_alerts_enabled = True
-
-async def check_big_moves_auto():
-    """Automatically check for big price movements"""
-    global last_known_prices
-    
-    prices = await fetch_crypto_prices()
-    
-    alerts = []
-    
-    for crypto_id in TOP_CRYPTOS:
-        if crypto_id in prices:
-            coin = prices[crypto_id]
-            current_price = coin['current_price']
-            symbol = coin['symbol']
-            change_1h = coin.get('price_change_1h', 0) or 0
-            change_24h = coin.get('price_change_24h', 0) or 0
-            
-            # Check for significant moves
-            if abs(change_1h) > 3:
-                direction = "🚀 SUBIENDO RÁPIDO" if change_1h > 0 else "💥 CAYENDO RÁPIDO"
-                alerts.append(f"{direction}\n<b>{symbol}</b>: {change_1h:+.1f}% en 1h\nPrecio: ${current_price:,.2f}")
-            
-            if abs(change_24h) > 8:
-                direction = "🔥 PUMP FUERTE" if change_24h > 0 else "⚠️ DUMP FUERTE"
-                alerts.append(f"{direction}\n<b>{symbol}</b>: {change_24h:+.1f}% en 24h\nPrecio: ${current_price:,.2f}")
-            
-            # Compare with last known price (for sudden moves)
-            if crypto_id in last_known_prices:
-                last_price = last_known_prices[crypto_id]
-                if last_price > 0:
-                    change = ((current_price - last_price) / last_price) * 100
-                    if abs(change) > 2:  # 2% move since last check
-                        direction = "📈 SUBIDA REPENTINA" if change > 0 else "📉 CAÍDA REPENTINA"
-                        alerts.append(f"{direction}\n<b>{symbol}</b>: {change:+.1f}% desde última revisión\n${last_price:,.2f} → ${current_price:,.2f}")
-            
-            last_known_prices[crypto_id] = current_price
-    
-    # Send alerts if any
-    if alerts:
-        message = f"""🚨 <b>ALERTA AUTOMÁTICA</b>
-━━━━━━━━━━━━━━━━━━━━━
-
-""" + "\n\n".join(alerts[:5]) + f"""
-
-━━━━━━━━━━━━━━━━━━━━━
-⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}
-🤖 <i>Alerta automática</i>"""
-        await send_telegram_message(message)
-        logger.info(f"Sent auto alert with {len(alerts)} notifications")
-
-async def send_hourly_update():
-    """Send hourly market summary"""
-    prices = await fetch_crypto_prices()
-    
-    # Get top 5 cryptos
-    summary = ""
-    for crypto_id in TOP_CRYPTOS[:5]:
-        if crypto_id in prices:
-            coin = prices[crypto_id]
-            change = coin.get('price_change_1h', 0) or 0
-            emoji = "🟢" if change >= 0 else "🔴"
-            summary += f"{emoji} <b>{coin['symbol']}</b>: ${coin['current_price']:,.2f} ({change:+.1f}%)\n"
-    
-    message = f"""⏰ <b>UPDATE CADA HORA</b>
-━━━━━━━━━━━━━━━━━━
-
-{summary}
-━━━━━━━━━━━━━━━━━━
-{datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
-    
-    await send_telegram_message(message)
+startup_message_sent = False
 
 async def auto_notification_loop():
     """Background loop for automatic notifications"""
+    global startup_message_sent
+    
     logger.info("🚀 Starting automatic notification system...")
     
     # Wait a bit for server to fully start
     await asyncio.sleep(10)
     
-    # Send startup message
-    await send_telegram_message("""🤖 <b>Bot Iniciado</b>
+    # Send startup message only ONCE
+    if not startup_message_sent:
+        await send_telegram_message("""🤖 <b>Bot Iniciado</b>
 
 ✅ Notificaciones automáticas ACTIVADAS
 
-Recibirás:
-• 📊 Precios cada 5 minutos
-• 🚨 Alertas de movimientos grandes
-• ⏰ Resumen cada hora
-
-<i>Bot activo y monitoreando 24/7...</i>""")
+<i>Recibirás precios cada 5 minutos</i>""")
+        startup_message_sent = True
     
     check_counter = 0
     
@@ -1260,17 +1189,14 @@ Recibirás:
                     
                     last_known_prices[crypto_id] = current_price
             
-            # Send price update every 5 minutes
+            # Send ONLY prices (clean format)
             alert_section = ""
             if alerts:
-                alert_section = "\n🚨 <b>ALERTAS:</b>\n" + "\n".join(alerts[:3]) + "\n"
+                alert_section = "\n🚨 " + " | ".join(alerts[:3]) + "\n"
             
-            message = f"""📊 <b>PRECIOS CRYPTO</b> #{check_counter}
-━━━━━━━━━━━━━━━━━━
-
-{price_text}
-{alert_section}━━━━━━━━━━━━━━━━━━
-⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
+            message = f"""📊 <b>CRYPTO</b> {datetime.now(timezone.utc).strftime('%H:%M')}
+━━━━━━━━━━━━━━
+{price_text}{alert_section}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
