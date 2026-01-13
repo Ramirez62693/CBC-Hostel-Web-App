@@ -1314,10 +1314,9 @@ async def get_ai_prediction(crypto_data: list):
             session_id=f"crypto-prediction-{datetime.now().strftime('%Y%m%d%H%M')}",
             system_message="""Eres un analista experto en criptomonedas. Analiza los datos y da una predicción corta.
             
-Responde SOLO en este formato exacto (máximo 3 líneas):
-🎯 PREDICCIÓN: [SÍMBOLO] - [razón corta de 5-8 palabras]
-📈 Momentum: [Fuerte/Medio/Débil]
-⚡ Señal: [COMPRAR/ESPERAR/PRECAUCIÓN]"""
+Responde SOLO en este formato exacto (2 líneas máximo):
+🎯 [SÍMBOLO] - [razón corta de 5-8 palabras]
+✅ Recomendable comprar: [SÍ/NO/ESPERAR] - [razón breve]"""
         ).with_model("openai", "gpt-4.1-mini")
         
         user_message = UserMessage(
