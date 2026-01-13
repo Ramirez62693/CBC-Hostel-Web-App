@@ -1432,8 +1432,7 @@ async def auto_notification_loop():
 ━━━━━━━━━━━━━━━━━━━
 {top3_text}
 {best_text}
-{ai_section}
-📈📈 +2% | 📈 subiendo | 📉 bajando | 📉📉 -2%"""
+{ai_section}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
