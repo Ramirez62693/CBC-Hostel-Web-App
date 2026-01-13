@@ -1268,6 +1268,29 @@ HISTORICAL_PRICES_1Y = {
     'cardano': 0.35, 'avalanche-2': 28, 'shiba-inu': 0.000009, 'polkadot': 6.5
 }
 
+def make_chart(change_1h, change_24h, change_7d):
+    """Create visual mini chart"""
+    def bar(val):
+        if val > 5: return "▲▲"
+        elif val > 2: return "▲"
+        elif val > 0: return "↗"
+        elif val > -2: return "↘"
+        elif val > -5: return "▼"
+        else: return "▼▼"
+    
+    return f"{bar(change_1h)}│{bar(change_24h)}│{bar(change_7d)}"
+
+def make_trend_bar(change):
+    """Create visual trend bar"""
+    if change > 100: return "█████████░ 🚀"
+    elif change > 75: return "████████░░ 📈"
+    elif change > 50: return "███████░░░ ↗️"
+    elif change > 25: return "██████░░░░ →"
+    elif change > 0: return "█████░░░░░ →"
+    elif change > -25: return "████░░░░░░ ↘️"
+    elif change > -50: return "███░░░░░░░ 📉"
+    else: return "██░░░░░░░░ 💥"
+
 async def auto_notification_loop():
     """Background loop for automatic notifications"""
     
@@ -1288,7 +1311,6 @@ async def auto_notification_loop():
             # Calculate scores for Top 3
             recommendations = []
             price_text = ""
-            alerts = []
             
             for crypto_id in TOP_CRYPTOS[:10]:
                 if crypto_id in prices:
@@ -1303,6 +1325,9 @@ async def auto_notification_loop():
                     price_1y = HISTORICAL_PRICES_1Y.get(crypto_id, current_price)
                     change_1y = ((current_price - price_1y) / price_1y) * 100
                     
+                    # Mini chart
+                    chart = make_chart(change_1h, change_24h, change_7d)
+                    
                     # Score for ranking
                     score = 0
                     if change_24h > 0: score += 1
@@ -1316,17 +1341,13 @@ async def auto_notification_loop():
                         'price': current_price,
                         'change_24h': change_24h,
                         'change_1y': change_1y,
+                        'chart': chart,
                         'score': score
                     })
                     
-                    # Price line
+                    # Price line with mini chart
                     emoji = "🟢" if change_24h >= 0 else "🔴"
-                    price_text += f"{emoji} <b>{symbol}</b>: ${current_price:,.2f} ({change_24h:+.1f}%)\n"
-                    
-                    # Check for big moves
-                    if abs(change_1h) > 3:
-                        direction = "🚀" if change_1h > 0 else "💥"
-                        alerts.append(f"{direction} {symbol} {change_1h:+.1f}%")
+                    price_text += f"{emoji} <b>{symbol}</b> ${current_price:,.0f} {chart}\n"
                     
                     last_known_prices[crypto_id] = current_price
             
@@ -1334,27 +1355,20 @@ async def auto_notification_loop():
             recommendations.sort(key=lambda x: x['score'], reverse=True)
             top3 = recommendations[:3]
             
-            # Top 3 line
-            top3_text = f"🥇 {top3[0]['symbol']} | 🥈 {top3[1]['symbol']} | 🥉 {top3[2]['symbol']}"
-            
-            # Top 3 details
-            top3_details = ""
+            # Top 3 with trend bars
+            top3_text = ""
+            medals = ["🥇", "🥈", "🥉"]
             for i, rec in enumerate(top3):
-                medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉"
-                top3_details += f"{medal} {rec['symbol']} ${rec['price']:,.0f} ({rec['change_1y']:+.0f}% 1año)\n"
-            
-            # Alert section
-            alert_section = ""
-            if alerts:
-                alert_section = f"\n🚨 {' | '.join(alerts[:2])}\n"
+                trend_bar = make_trend_bar(rec['change_1y'])
+                top3_text += f"{medals[i]} <b>{rec['symbol']}</b> ${rec['price']:,.0f}\n{trend_bar} {rec['change_1y']:+.0f}% 1año\n\n"
             
             message = f"""📊 <b>CRYPTO</b> {datetime.now(timezone.utc).strftime('%H:%M')}
-━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━
+<code>     1h│24h│7d</code>
 {price_text}
 💎 <b>TOP 3 INVERTIR</b>
-{top3_text}
-
-{top3_details}{alert_section}"""
+━━━━━━━━━━━━━━━━━━━
+{top3_text}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
