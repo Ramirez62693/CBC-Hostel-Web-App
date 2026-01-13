@@ -1407,7 +1407,17 @@ async def auto_notification_loop():
             medals = ["🥇", "🥈", "🥉"]
             for i, rec in enumerate(top3):
                 trend_bar = make_trend_bar(rec['change_1y'])
-                top3_text += f"{medals[i]} <b>{rec['symbol']}</b> ${rec['price']:,.0f}\n{trend_bar} {rec['change_1y']:+.0f}% 1año\n\n"
+                # Up/down indicator based on 24h
+                if rec['change_24h'] > 2:
+                    trend_icon = "📈📈"
+                elif rec['change_24h'] > 0:
+                    trend_icon = "📈"
+                elif rec['change_24h'] > -2:
+                    trend_icon = "📉"
+                else:
+                    trend_icon = "📉📉"
+                
+                top3_text += f"{medals[i]} <b>{rec['symbol']}</b> ${rec['price']:,.0f} {trend_icon}\n{trend_bar} {rec['change_1y']:+.0f}% 1año\n\n"
             
             # AI prediction section
             ai_section = ""
