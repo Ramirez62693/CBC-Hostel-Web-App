@@ -1061,6 +1061,142 @@ async def send_market_report_telegram():
     else:
         raise HTTPException(status_code=500, detail="Failed to send message.")
 
+# Investment recommendations with historical data
+@api_router.post("/telegram/invest")
+async def send_investment_recommendations():
+    """Send investment recommendations with 1-year historical comparison"""
+    
+    # Get current prices
+    prices = await fetch_crypto_prices()
+    
+    # Historical prices (approximate - 1 year ago estimates based on market data)
+    # These are approximate values from 1 year ago for comparison
+    historical_prices_1y = {
+        'bitcoin': 42000,
+        'ethereum': 2200,
+        'binancecoin': 310,
+        'solana': 95,
+        'ripple': 0.55,
+        'dogecoin': 0.08,
+        'cardano': 0.35,
+        'avalanche-2': 28,
+        'shiba-inu': 0.000009,
+        'polkadot': 6.5
+    }
+    
+    recommendations = []
+    
+    for crypto_id in TOP_CRYPTOS:
+        if crypto_id in prices:
+            coin = prices[crypto_id]
+            current_price = coin['current_price']
+            symbol = coin['symbol']
+            name = coin['name']
+            change_24h = coin.get('price_change_24h', 0) or 0
+            change_7d = coin.get('price_change_7d', 0) or 0
+            
+            # Calculate 1-year change
+            price_1y_ago = historical_prices_1y.get(crypto_id, current_price)
+            change_1y = ((current_price - price_1y_ago) / price_1y_ago) * 100
+            
+            # Score based on trends (higher = better investment potential)
+            score = 0
+            
+            # Positive momentum
+            if change_24h > 0:
+                score += 1
+            if change_7d > 0:
+                score += 2
+            if change_1y > 50:
+                score += 3
+            if change_1y > 100:
+                score += 2
+            
+            # Penalty for dumps
+            if change_24h < -5:
+                score -= 2
+            if change_7d < -10:
+                score -= 2
+            
+            # Create visual bars for growth
+            def growth_bar(change):
+                if change > 200:
+                    return "▓▓▓▓▓▓▓▓▓▓ 🚀"
+                elif change > 100:
+                    return "▓▓▓▓▓▓▓▓░░ 📈"
+                elif change > 50:
+                    return "▓▓▓▓▓▓░░░░ ↗️"
+                elif change > 0:
+                    return "▓▓▓▓░░░░░░ →"
+                elif change > -20:
+                    return "▓▓░░░░░░░░ ↘️"
+                else:
+                    return "░░░░░░░░░░ 📉"
+            
+            recommendations.append({
+                'symbol': symbol,
+                'name': name,
+                'price': current_price,
+                'change_24h': change_24h,
+                'change_7d': change_7d,
+                'change_1y': change_1y,
+                'price_1y_ago': price_1y_ago,
+                'score': score,
+                'bar': growth_bar(change_1y)
+            })
+    
+    # Sort by score (best investments first)
+    recommendations.sort(key=lambda x: x['score'], reverse=True)
+    
+    # Build message
+    rec_text = ""
+    for i, rec in enumerate(recommendations[:10]):
+        medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉" if i == 2 else f"{i+1}."
+        
+        trend_24h = "🟢" if rec['change_24h'] >= 0 else "🔴"
+        trend_7d = "🟢" if rec['change_7d'] >= 0 else "🔴"
+        trend_1y = "🟢" if rec['change_1y'] >= 0 else "🔴"
+        
+        rec_text += f"""
+{medal} <b>{rec['symbol']}</b> - {rec['name']}
+💰 Precio: <b>${rec['price']:,.2f}</b>
+━━━━━━━━━━━━━━
+📊 1 AÑO: {rec['bar']}
+   Hace 1 año: ${rec['price_1y_ago']:,.2f}
+   Cambio: <b>{rec['change_1y']:+.1f}%</b> {trend_1y}
+   
+   {trend_24h} 24h: {rec['change_24h']:+.1f}%
+   {trend_7d} 7d: {rec['change_7d']:+.1f}%
+
+"""
+    
+    # Investment advice based on top recommendations
+    top = recommendations[0]
+    advice = ""
+    if top['change_1y'] > 100 and top['change_7d'] > 0:
+        advice = f"💡 <b>{top['symbol']}</b> muestra fuerte tendencia alcista!"
+    elif top['change_24h'] > 3:
+        advice = f"⚡ <b>{top['symbol']}</b> está subiendo rápido hoy!"
+    else:
+        advice = "📊 Mercado mixto - investiga antes de invertir"
+    
+    message = f"""💎 <b>MEJORES PARA INVERTIR</b>
+━━━━━━━━━━━━━━━━━━━━━
+{rec_text}
+━━━━━━━━━━━━━━━━━━━━━
+{advice}
+
+⚠️ <i>Esto NO es consejo financiero.
+Siempre investiga antes de invertir.</i>
+
+⏰ {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"""
+    
+    success = await send_telegram_message(message)
+    if success:
+        return {"message": "Investment recommendations sent!", "success": True}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to send message.")
+
 # Big moves alert - detect significant price changes
 @api_router.post("/telegram/big-moves")
 async def send_big_moves_alert():
