@@ -1260,25 +1260,14 @@ app.add_middleware(
 # Store last prices for comparison
 last_known_prices = {}
 auto_alerts_enabled = True
-startup_message_sent = False
 
 async def auto_notification_loop():
     """Background loop for automatic notifications"""
-    global startup_message_sent
     
     logger.info("🚀 Starting automatic notification system...")
     
     # Wait a bit for server to fully start
-    await asyncio.sleep(10)
-    
-    # Send startup message only ONCE
-    if not startup_message_sent:
-        await send_telegram_message("""🤖 <b>Bot Iniciado</b>
-
-✅ Notificaciones automáticas ACTIVADAS
-
-<i>Recibirás precios cada 5 minutos</i>""")
-        startup_message_sent = True
+    await asyncio.sleep(15)
     
     check_counter = 0
     
@@ -1289,7 +1278,7 @@ async def auto_notification_loop():
             # Get current prices
             prices = await fetch_crypto_prices()
             
-            # Build price update message every 5 minutes
+            # Build price update message
             price_text = ""
             alerts = []
             
@@ -1334,11 +1323,11 @@ async def auto_notification_loop():
             logger.info(f"Auto update #{check_counter} sent")
             
             # Wait 5 minutes
-            await asyncio.sleep(300)  # 300 seconds = 5 minutes
+            await asyncio.sleep(300)
             
         except Exception as e:
             logger.error(f"Error in auto notification loop: {e}")
-            await asyncio.sleep(60)  # Wait 1 minute on error
+            await asyncio.sleep(60)
 
 @app.on_event("startup")
 async def startup_event():
