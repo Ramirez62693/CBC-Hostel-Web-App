@@ -1213,11 +1213,11 @@ async def auto_notification_loop():
 ✅ Notificaciones automáticas ACTIVADAS
 
 Recibirás:
-• 🚨 Alertas de movimientos grandes (cada 5 min)
+• 📊 Precios cada 5 minutos
+• 🚨 Alertas de movimientos grandes
 • ⏰ Resumen cada hora
-• 📊 Reporte diario a las 9:00 UTC
 
-<i>Bot activo y monitoreando...</i>""")
+<i>Bot activo y monitoreando 24/7...</i>""")
     
     check_counter = 0
     
@@ -1225,14 +1225,55 @@ Recibirás:
         try:
             check_counter += 1
             
-            # Check for big moves every 5 minutes
-            await check_big_moves_auto()
-            logger.info(f"Auto check #{check_counter} completed")
+            # Get current prices
+            prices = await fetch_crypto_prices()
             
-            # Send hourly update every 12 checks (60 minutes)
-            if check_counter % 12 == 0:
-                await send_hourly_update()
-                logger.info("Sent hourly update")
+            # Build price update message every 5 minutes
+            price_text = ""
+            alerts = []
+            
+            for crypto_id in TOP_CRYPTOS[:10]:
+                if crypto_id in prices:
+                    coin = prices[crypto_id]
+                    current_price = coin['current_price']
+                    symbol = coin['symbol']
+                    change_1h = coin.get('price_change_1h', 0) or 0
+                    change_24h = coin.get('price_change_24h', 0) or 0
+                    
+                    # Price line
+                    emoji = "🟢" if change_24h >= 0 else "🔴"
+                    price_text += f"{emoji} <b>{symbol}</b>: ${current_price:,.2f} ({change_24h:+.1f}%)\n"
+                    
+                    # Check for big moves
+                    if abs(change_1h) > 3:
+                        direction = "🚀" if change_1h > 0 else "💥"
+                        alerts.append(f"{direction} {symbol} {change_1h:+.1f}% en 1h!")
+                    
+                    # Track price changes
+                    if crypto_id in last_known_prices:
+                        last_price = last_known_prices[crypto_id]
+                        if last_price > 0:
+                            change = ((current_price - last_price) / last_price) * 100
+                            if abs(change) > 1.5:
+                                direction = "📈" if change > 0 else "📉"
+                                alerts.append(f"{direction} {symbol} {change:+.1f}% desde hace 5min")
+                    
+                    last_known_prices[crypto_id] = current_price
+            
+            # Send price update every 5 minutes
+            alert_section = ""
+            if alerts:
+                alert_section = "\n🚨 <b>ALERTAS:</b>\n" + "\n".join(alerts[:3]) + "\n"
+            
+            message = f"""📊 <b>PRECIOS CRYPTO</b> #{check_counter}
+━━━━━━━━━━━━━━━━━━
+
+{price_text}
+{alert_section}━━━━━━━━━━━━━━━━━━
+⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
+            
+            await send_telegram_message(message)
+            logger.info(f"Auto update #{check_counter} sent")
             
             # Wait 5 minutes
             await asyncio.sleep(300)  # 300 seconds = 5 minutes
