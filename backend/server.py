@@ -1378,7 +1378,9 @@ async def auto_notification_loop():
                     recommendations.append({
                         'symbol': symbol,
                         'price': current_price,
+                        'change_1h': change_1h,
                         'change_24h': change_24h,
+                        'change_7d': change_7d,
                         'change_1y': change_1y,
                         'chart': chart,
                         'score': score
