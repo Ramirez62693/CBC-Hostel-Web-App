@@ -1070,7 +1070,6 @@ async def send_investment_recommendations():
     prices = await fetch_crypto_prices()
     
     # Historical prices (approximate - 1 year ago estimates based on market data)
-    # These are approximate values from 1 year ago for comparison
     historical_prices_1y = {
         'bitcoin': 42000,
         'ethereum': 2200,
@@ -1099,39 +1098,14 @@ async def send_investment_recommendations():
             price_1y_ago = historical_prices_1y.get(crypto_id, current_price)
             change_1y = ((current_price - price_1y_ago) / price_1y_ago) * 100
             
-            # Score based on trends (higher = better investment potential)
+            # Score based on trends
             score = 0
-            
-            # Positive momentum
-            if change_24h > 0:
-                score += 1
-            if change_7d > 0:
-                score += 2
-            if change_1y > 50:
-                score += 3
-            if change_1y > 100:
-                score += 2
-            
-            # Penalty for dumps
-            if change_24h < -5:
-                score -= 2
-            if change_7d < -10:
-                score -= 2
-            
-            # Create visual bars for growth
-            def growth_bar(change):
-                if change > 200:
-                    return "▓▓▓▓▓▓▓▓▓▓ 🚀"
-                elif change > 100:
-                    return "▓▓▓▓▓▓▓▓░░ 📈"
-                elif change > 50:
-                    return "▓▓▓▓▓▓░░░░ ↗️"
-                elif change > 0:
-                    return "▓▓▓▓░░░░░░ →"
-                elif change > -20:
-                    return "▓▓░░░░░░░░ ↘️"
-                else:
-                    return "░░░░░░░░░░ 📉"
+            if change_24h > 0: score += 1
+            if change_7d > 0: score += 2
+            if change_1y > 50: score += 3
+            if change_1y > 100: score += 2
+            if change_24h < -5: score -= 2
+            if change_7d < -10: score -= 2
             
             recommendations.append({
                 'symbol': symbol,
@@ -1141,55 +1115,45 @@ async def send_investment_recommendations():
                 'change_7d': change_7d,
                 'change_1y': change_1y,
                 'price_1y_ago': price_1y_ago,
-                'score': score,
-                'bar': growth_bar(change_1y)
+                'score': score
             })
     
-    # Sort by score (best investments first)
+    # Sort by score
     recommendations.sort(key=lambda x: x['score'], reverse=True)
     
-    # Build message
-    rec_text = ""
-    for i, rec in enumerate(recommendations[:10]):
-        medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉" if i == 2 else f"{i+1}."
-        
-        trend_24h = "🟢" if rec['change_24h'] >= 0 else "🔴"
-        trend_7d = "🟢" if rec['change_7d'] >= 0 else "🔴"
+    # TOP 3 in one line
+    top3 = recommendations[:3]
+    top3_line = f"🥇 {top3[0]['symbol']} | 🥈 {top3[1]['symbol']} | 🥉 {top3[2]['symbol']}"
+    
+    # Details for top 3
+    details = ""
+    for i, rec in enumerate(top3):
+        medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉"
         trend_1y = "🟢" if rec['change_1y'] >= 0 else "🔴"
         
-        rec_text += f"""
-{medal} <b>{rec['symbol']}</b> - {rec['name']}
-💰 Precio: <b>${rec['price']:,.2f}</b>
-━━━━━━━━━━━━━━
-📊 1 AÑO: {rec['bar']}
-   Hace 1 año: ${rec['price_1y_ago']:,.2f}
-   Cambio: <b>{rec['change_1y']:+.1f}%</b> {trend_1y}
-   
-   {trend_24h} 24h: {rec['change_24h']:+.1f}%
-   {trend_7d} 7d: {rec['change_7d']:+.1f}%
-
+        # Growth bar
+        change = rec['change_1y']
+        if change > 200: bar = "▓▓▓▓▓▓▓▓▓▓"
+        elif change > 100: bar = "▓▓▓▓▓▓▓▓░░"
+        elif change > 50: bar = "▓▓▓▓▓▓░░░░"
+        elif change > 0: bar = "▓▓▓▓░░░░░░"
+        else: bar = "▓▓░░░░░░░░"
+        
+        details += f"""
+{medal} <b>{rec['symbol']}</b> ${rec['price']:,.2f}
+{bar} {rec['change_1y']:+.0f}% (1 año)
 """
     
-    # Investment advice based on top recommendations
-    top = recommendations[0]
-    advice = ""
-    if top['change_1y'] > 100 and top['change_7d'] > 0:
-        advice = f"💡 <b>{top['symbol']}</b> muestra fuerte tendencia alcista!"
-    elif top['change_24h'] > 3:
-        advice = f"⚡ <b>{top['symbol']}</b> está subiendo rápido hoy!"
-    else:
-        advice = "📊 Mercado mixto - investiga antes de invertir"
-    
-    message = f"""💎 <b>MEJORES PARA INVERTIR</b>
+    message = f"""💎 <b>TOP 3 PARA INVERTIR</b>
 ━━━━━━━━━━━━━━━━━━━━━
-{rec_text}
+
+{top3_line}
+
 ━━━━━━━━━━━━━━━━━━━━━
-{advice}
-
-⚠️ <i>Esto NO es consejo financiero.
-Siempre investiga antes de invertir.</i>
-
-⏰ {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"""
+{details}
+━━━━━━━━━━━━━━━━━━━━━
+⚠️ <i>NO es consejo financiero</i>
+⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
     
     success = await send_telegram_message(message)
     if success:
