@@ -24,6 +24,7 @@ db = client[os.environ.get('DB_NAME', 'crypto_trading_app')]
 # Telegram configuration from environment
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID')
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
 # Create the main app without a prefix
 app = FastAPI(title="Crypto Trading Learning Platform")
