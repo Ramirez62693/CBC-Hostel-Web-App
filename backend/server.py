@@ -1394,6 +1394,9 @@ async def auto_notification_loop():
             recommendations.sort(key=lambda x: x['score'], reverse=True)
             top3 = recommendations[:3]
             
+            # Get AI prediction
+            ai_prediction = await get_ai_prediction(recommendations[:5])
+            
             # Best coin to invest
             best = top3[0]
             best_text = f"🪙 <b>Mejor para invertir: {best['symbol']}</b> ${best['price']:,.0f}"
@@ -1405,6 +1408,11 @@ async def auto_notification_loop():
                 trend_bar = make_trend_bar(rec['change_1y'])
                 top3_text += f"{medals[i]} <b>{rec['symbol']}</b> ${rec['price']:,.0f}\n{trend_bar} {rec['change_1y']:+.0f}% 1año\n\n"
             
+            # AI prediction section
+            ai_section = ""
+            if ai_prediction:
+                ai_section = f"\n🤖 <b>IA PREDICCIÓN</b>\n{ai_prediction}\n"
+            
             message = f"""📊 <b>CRYPTO</b> {datetime.now(timezone.utc).strftime('%H:%M')}
 ━━━━━━━━━━━━━━━━━━━
 <code>     1h│24h│7d</code>
@@ -1412,7 +1420,8 @@ async def auto_notification_loop():
 💎 <b>TOP 3 INVERTIR</b>
 ━━━━━━━━━━━━━━━━━━━
 {top3_text}
-{best_text}"""
+{best_text}
+{ai_section}"""
             
             await send_telegram_message(message)
             logger.info(f"Auto update #{check_counter} sent")
