@@ -40,13 +40,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Top 10 Cryptocurrencies
-TOP_CRYPTOS = ['bitcoin', 'ethereum', 'binancecoin', 'solana', 'ripple', 
-               'dogecoin', 'cardano', 'avalanche-2', 'shiba-inu', 'polkadot']
+TOP_CRYPTOS = ['bitcoin', 'ethereum', 'tether', 'binancecoin', 'solana', 'ripple', 
+               'usd-coin', 'dogecoin', 'cardano', 'avalanche-2']
 
 CRYPTO_SYMBOLS = {
-    'bitcoin': 'BTC', 'ethereum': 'ETH', 'binancecoin': 'BNB', 
-    'solana': 'SOL', 'ripple': 'XRP', 'dogecoin': 'DOGE',
-    'cardano': 'ADA', 'avalanche-2': 'AVAX', 'shiba-inu': 'SHIB', 'polkadot': 'DOT'
+    'bitcoin': 'BTC', 'ethereum': 'ETH', 'tether': 'USDT', 'binancecoin': 'BNB', 
+    'solana': 'SOL', 'ripple': 'XRP', 'usd-coin': 'USDC', 'dogecoin': 'DOGE',
+    'cardano': 'ADA', 'avalanche-2': 'AVAX'
 }
 
 # Cache for crypto prices
