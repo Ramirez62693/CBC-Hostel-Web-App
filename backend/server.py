@@ -1265,9 +1265,9 @@ auto_alerts_enabled = True
 
 # Historical prices for 1-year comparison
 HISTORICAL_PRICES_1Y = {
-    'bitcoin': 42000, 'ethereum': 2200, 'binancecoin': 310,
-    'solana': 95, 'ripple': 0.55, 'dogecoin': 0.08,
-    'cardano': 0.35, 'avalanche-2': 28, 'shiba-inu': 0.000009, 'polkadot': 6.5
+    'bitcoin': 42000, 'ethereum': 2200, 'tether': 1.0, 'binancecoin': 310,
+    'solana': 95, 'ripple': 0.55, 'usd-coin': 1.0, 'dogecoin': 0.08,
+    'cardano': 0.35, 'avalanche-2': 28
 }
 
 def make_chart(change_1h, change_24h, change_7d):
