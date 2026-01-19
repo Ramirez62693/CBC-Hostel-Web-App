@@ -1448,7 +1448,169 @@ async def auto_notification_loop():
 async def startup_event():
     """Start automatic notifications when server starts"""
     asyncio.create_task(auto_notification_loop())
+    asyncio.create_task(telegram_listener_loop())
     logger.info("Automatic notification system scheduled")
+    logger.info("Telegram listener started")
+
+# ================== TELEGRAM BOT LISTENER ==================
+
+last_update_id = 0
+
+async def get_crypto_info(symbol: str):
+    """Get detailed info about a specific crypto"""
+    prices = await fetch_crypto_prices()
+    
+    # Find the crypto by symbol
+    symbol_upper = symbol.upper()
+    crypto_id = None
+    
+    symbol_to_id = {
+        'BTC': 'bitcoin', 'ETH': 'ethereum', 'USDT': 'tether', 'BNB': 'binancecoin',
+        'SOL': 'solana', 'XRP': 'ripple', 'USDC': 'usd-coin', 'DOGE': 'dogecoin',
+        'ADA': 'cardano', 'AVAX': 'avalanche-2'
+    }
+    
+    crypto_id = symbol_to_id.get(symbol_upper)
+    
+    if not crypto_id or crypto_id not in prices:
+        return None
+    
+    coin = prices[crypto_id]
+    price_1y = HISTORICAL_PRICES_1Y.get(crypto_id, coin['current_price'])
+    change_1y = ((coin['current_price'] - price_1y) / price_1y) * 100
+    
+    change_24h = coin.get('price_change_24h', 0) or 0
+    change_7d = coin.get('price_change_7d', 0) or 0
+    change_1h = coin.get('price_change_1h', 0) or 0
+    
+    # Trend indicator
+    if change_24h > 2:
+        trend = "📈📈 Subiendo fuerte"
+    elif change_24h > 0:
+        trend = "📈 Subiendo"
+    elif change_24h > -2:
+        trend = "📉 Bajando"
+    else:
+        trend = "📉📉 Bajando fuerte"
+    
+    return f"""💰 <b>{coin['symbol']}</b> - {coin['name']}
+━━━━━━━━━━━━━━━━━━━
+
+💵 Precio: <b>${coin['current_price']:,.2f}</b>
+
+📊 Cambios:
+• 1h: {change_1h:+.2f}%
+• 24h: {change_24h:+.2f}%
+• 7d: {change_7d:+.2f}%
+• 1 año: {change_1y:+.1f}%
+
+{trend}
+
+📈 High 24h: ${coin.get('high_24h', 0):,.2f}
+📉 Low 24h: ${coin.get('low_24h', 0):,.2f}
+
+⏰ {datetime.now(timezone.utc).strftime('%H:%M UTC')}"""
+
+async def process_telegram_message(text: str, chat_id: str):
+    """Process incoming Telegram messages"""
+    text_lower = text.lower().strip()
+    
+    # Check for crypto queries
+    crypto_keywords = ['btc', 'eth', 'usdt', 'bnb', 'sol', 'xrp', 'usdc', 'doge', 'ada', 'avax',
+                       'bitcoin', 'ethereum', 'tether', 'solana', 'dogecoin', 'cardano', 'avalanche']
+    
+    # Commands
+    if text_lower in ['/start', '/help', 'help', 'ayuda']:
+        response = """🤖 <b>Comandos del Bot</b>
+━━━━━━━━━━━━━━━━━━━
+
+Pregúntame sobre cualquier crypto:
+• "BTC" o "Bitcoin"
+• "ETH" o "Ethereum"
+• "SOL" o "Solana"
+• etc...
+
+Otros comandos:
+• /top3 - Top 3 para invertir
+• /precios - Todos los precios
+• /help - Esta ayuda
+
+📊 También recibes actualizaciones automáticas cada 5 min"""
+        await send_telegram_message(response)
+        return
+    
+    if text_lower in ['/top3', 'top3', 'top 3']:
+        # Send top 3 recommendation
+        await send_investment_recommendations()
+        return
+    
+    if text_lower in ['/precios', 'precios', 'prices']:
+        prices = await fetch_crypto_prices()
+        price_text = ""
+        for crypto_id in TOP_CRYPTOS:
+            if crypto_id in prices:
+                coin = prices[crypto_id]
+                emoji = "🟢" if (coin.get('price_change_24h', 0) or 0) >= 0 else "🔴"
+                price_text += f"{emoji} <b>{coin['symbol']}</b>: ${coin['current_price']:,.2f}\n"
+        
+        await send_telegram_message(f"💰 <b>PRECIOS</b>\n━━━━━━━━━━━━\n{price_text}")
+        return
+    
+    # Check if asking about specific crypto
+    for keyword in crypto_keywords:
+        if keyword in text_lower:
+            # Map full names to symbols
+            name_to_symbol = {
+                'bitcoin': 'BTC', 'ethereum': 'ETH', 'tether': 'USDT', 'solana': 'SOL',
+                'dogecoin': 'DOGE', 'cardano': 'ADA', 'avalanche': 'AVAX'
+            }
+            symbol = name_to_symbol.get(keyword, keyword.upper())
+            
+            info = await get_crypto_info(symbol)
+            if info:
+                await send_telegram_message(info)
+                return
+    
+    # Default response if not understood
+    await send_telegram_message("""🤔 No entendí tu pregunta.
+
+Prueba con:
+• Nombre de crypto: "BTC", "ETH", "SOL"
+• /top3 - Ver mejores para invertir
+• /precios - Ver todos los precios
+• /help - Ver ayuda""")
+
+async def telegram_listener_loop():
+    """Listen for incoming Telegram messages"""
+    global last_update_id
+    
+    logger.info("Starting Telegram listener...")
+    await asyncio.sleep(20)  # Wait for server to start
+    
+    while auto_alerts_enabled:
+        try:
+            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates"
+            params = {"offset": last_update_id + 1, "timeout": 30}
+            
+            async with httpx.AsyncClient() as http_client:
+                response = await http_client.get(url, params=params, timeout=35.0)
+                
+                if response.status_code == 200:
+                    data = response.json()
+                    
+                    for update in data.get('result', []):
+                        last_update_id = update['update_id']
+                        
+                        if 'message' in update and 'text' in update['message']:
+                            text = update['message']['text']
+                            chat_id = str(update['message']['chat']['id'])
+                            
+                            logger.info(f"Received message: {text}")
+                            await process_telegram_message(text, chat_id)
+                            
+        except Exception as e:
+            logger.error(f"Telegram listener error: {e}")
+            await asyncio.sleep(5)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
