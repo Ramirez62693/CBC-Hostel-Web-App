@@ -1807,7 +1807,20 @@ async def telegram_listener_loop():
                     for update in data.get('result', []):
                         last_update_id = update['update_id']
                         
-                        if 'message' in update and 'text' in update['message']:
+                        # Handle button callbacks
+                        if 'callback_query' in update:
+                            callback = update['callback_query']
+                            callback_data = callback.get('data', '')
+                            chat_id = str(callback['message']['chat']['id'])
+                            
+                            logger.info(f"Button pressed: {callback_data}")
+                            await handle_button_callback(callback_data, chat_id)
+                            
+                            # Answer callback to remove loading state
+                            await answer_callback(callback['id'])
+                        
+                        # Handle text messages
+                        elif 'message' in update and 'text' in update['message']:
                             text = update['message']['text']
                             chat_id = str(update['message']['chat']['id'])
                             
@@ -1817,6 +1830,104 @@ async def telegram_listener_loop():
         except Exception as e:
             logger.error(f"Telegram listener error: {e}")
             await asyncio.sleep(5)
+
+async def answer_callback(callback_id: str):
+    """Answer callback query to remove loading state"""
+    try:
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/answerCallbackQuery"
+        async with httpx.AsyncClient() as http_client:
+            await http_client.post(url, json={"callback_query_id": callback_id})
+    except:
+        pass
+
+async def handle_button_callback(callback_data: str, chat_id: str):
+    """Handle button presses"""
+    
+    if callback_data == "precios":
+        prices = await fetch_crypto_prices()
+        price_text = ""
+        for crypto_id in TOP_CRYPTOS:
+            if crypto_id in prices:
+                coin = prices[crypto_id]
+                emoji = "🟢" if (coin.get('price_change_24h', 0) or 0) >= 0 else "🔴"
+                price_text += f"{emoji} <b>{coin['symbol']}</b>: ${coin['current_price']:,.2f}\n"
+        
+        keyboard = {"inline_keyboard": [[{"text": "🔙 Menú", "callback_data": "menu"}]]}
+        await send_telegram_message(f"💰 <b>PRECIOS</b>\n━━━━━━━━━━━━\n{price_text}", reply_markup=keyboard)
+    
+    elif callback_data == "top3":
+        await send_investment_recommendations()
+    
+    elif callback_data == "invertir":
+        # Trigger the investment analysis
+        await process_telegram_message("cual comprar invertir mejor", chat_id)
+    
+    elif callback_data == "calc_menu":
+        keyboard = {
+            "inline_keyboard": [
+                [
+                    {"text": "100 pesos", "callback_data": "calc_100"},
+                    {"text": "500 pesos", "callback_data": "calc_500"},
+                    {"text": "1000 pesos", "callback_data": "calc_1000"}
+                ],
+                [
+                    {"text": "BTC", "callback_data": "coin_btc"},
+                    {"text": "ETH", "callback_data": "coin_eth"},
+                    {"text": "SOL", "callback_data": "coin_sol"}
+                ],
+                [{"text": "🔙 Menú", "callback_data": "menu"}]
+            ]
+        }
+        await send_telegram_message("""🧮 <b>CALCULADORA</b>
+━━━━━━━━━━━━━━━━━━━
+
+Escribe la cantidad y moneda:
+• "100 pesos BTC"
+• "500 pesos ETH"
+• "1000 pesos SOL"
+
+O selecciona abajo:""", reply_markup=keyboard)
+    
+    elif callback_data.startswith("calc_"):
+        amount = callback_data.replace("calc_", "")
+        keyboard = {
+            "inline_keyboard": [
+                [
+                    {"text": "BTC", "callback_data": f"buy_{amount}_btc"},
+                    {"text": "ETH", "callback_data": f"buy_{amount}_eth"},
+                    {"text": "SOL", "callback_data": f"buy_{amount}_sol"}
+                ],
+                [
+                    {"text": "DOGE", "callback_data": f"buy_{amount}_doge"},
+                    {"text": "XRP", "callback_data": f"buy_{amount}_xrp"},
+                    {"text": "ADA", "callback_data": f"buy_{amount}_ada"}
+                ],
+                [{"text": "🔙 Menú", "callback_data": "menu"}]
+            ]
+        }
+        await send_telegram_message(f"💵 <b>${amount} pesos</b>\n\n¿En cuál crypto?", reply_markup=keyboard)
+    
+    elif callback_data.startswith("buy_"):
+        parts = callback_data.replace("buy_", "").split("_")
+        amount = parts[0]
+        symbol = parts[1].upper()
+        await process_telegram_message(f"{amount} pesos {symbol}", chat_id)
+    
+    elif callback_data.startswith("crypto_"):
+        symbol = callback_data.replace("crypto_", "").upper()
+        info = await get_crypto_info(symbol)
+        if info:
+            keyboard = {"inline_keyboard": [[{"text": "🔙 Menú", "callback_data": "menu"}]]}
+            await send_telegram_message(info, reply_markup=keyboard)
+    
+    elif callback_data == "refresh":
+        await send_main_menu()
+    
+    elif callback_data == "help":
+        await process_telegram_message("/help", chat_id)
+    
+    elif callback_data == "menu":
+        await send_main_menu()
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
