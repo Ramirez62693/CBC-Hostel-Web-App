@@ -1715,32 +1715,8 @@ async def process_telegram_message(text: str, chat_id: str):
             return
     
     # Commands
-    if text_lower in ['/start', '/help', 'help', 'ayuda']:
-        response = """🤖 <b>Comandos del Bot</b>
-━━━━━━━━━━━━━━━━━━━
-
-💬 Pregúntame sobre cualquier crypto:
-• "BTC" o "Bitcoin"
-• "ETH" o "Ethereum"
-• "SOL" o "Solana"
-
-🧮 <b>Calculadora:</b>
-• "100 pesos BTC"
-• "500 pesos ETH"
-• "1000 pesos SOL"
-
-💎 <b>Recomendaciones:</b>
-• "Cual comprar para ganar?"
-• "Mejor moneda para invertir"
-• "Top para 6 meses"
-
-📊 Otros comandos:
-• /top3 - Top 3 para invertir
-• /precios - Todos los precios
-• /help - Esta ayuda
-
-📱 Recibes updates cada 5 min"""
-        await send_telegram_message(response)
+    if text_lower in ['/start', '/help', 'help', 'ayuda', 'menu', '/menu']:
+        await send_main_menu()
         return
     
     if text_lower in ['/top3', 'top3', 'top 3']:
