@@ -1519,6 +1519,100 @@ async def process_telegram_message(text: str, chat_id: str):
     crypto_keywords = ['btc', 'eth', 'usdt', 'bnb', 'sol', 'xrp', 'usdc', 'doge', 'ada', 'avax',
                        'bitcoin', 'ethereum', 'tether', 'solana', 'dogecoin', 'cardano', 'avalanche']
     
+    # Check for investment question (natural language)
+    invest_keywords = ['invertir', 'comprar', 'ganar', 'mejor', 'cual', 'recomienda', 'top', 'mes', 'meses']
+    if sum(1 for k in invest_keywords if k in text_lower) >= 2:
+        # User is asking for investment recommendation with projections
+        prices = await fetch_crypto_prices()
+        
+        # Calculate scores and projections for all cryptos
+        projections = []
+        
+        for crypto_id in TOP_CRYPTOS:
+            if crypto_id in prices and crypto_id not in ['tether', 'usd-coin']:  # Skip stablecoins
+                coin = prices[crypto_id]
+                price = coin['current_price']
+                symbol = coin['symbol']
+                change_24h = coin.get('price_change_24h', 0) or 0
+                change_7d = coin.get('price_change_7d', 0) or 0
+                
+                # Historical performance
+                price_1y = HISTORICAL_PRICES_1Y.get(crypto_id, price)
+                change_1y = ((price - price_1y) / price_1y) * 100
+                
+                # Monthly growth estimate based on historical performance
+                monthly_growth = change_1y / 12  # Average monthly growth
+                
+                # Score for ranking
+                score = 0
+                if change_24h > 0: score += 1
+                if change_7d > 0: score += 2
+                if change_1y > 50: score += 3
+                if change_1y > 100: score += 2
+                
+                # Project future prices (based on historical trend)
+                proj_1m = price * (1 + monthly_growth/100)
+                proj_2m = price * (1 + (monthly_growth*2)/100)
+                proj_6m = price * (1 + (monthly_growth*6)/100)
+                proj_12m = price * (1 + change_1y/100)
+                
+                projections.append({
+                    'symbol': symbol,
+                    'price': price,
+                    'change_1y': change_1y,
+                    'monthly_growth': monthly_growth,
+                    'proj_1m': proj_1m,
+                    'proj_2m': proj_2m,
+                    'proj_6m': proj_6m,
+                    'proj_12m': proj_12m,
+                    'gain_1m': ((proj_1m - price) / price) * 100,
+                    'gain_2m': ((proj_2m - price) / price) * 100,
+                    'gain_6m': ((proj_6m - price) / price) * 100,
+                    'gain_12m': change_1y,
+                    'score': score
+                })
+        
+        # Sort by score
+        projections.sort(key=lambda x: x['score'], reverse=True)
+        
+        # Best coin
+        best = projections[0]
+        
+        # Build comparison table
+        comparison = ""
+        for i, p in enumerate(projections[:5]):
+            medal = "🥇" if i == 0 else "🥈" if i == 1 else "🥉" if i == 2 else f"{i+1}."
+            comparison += f"{medal} <b>{p['symbol']}</b>\n"
+            comparison += f"   1m: {p['gain_1m']:+.1f}% | 6m: {p['gain_6m']:+.1f}% | 12m: {p['gain_12m']:+.1f}%\n\n"
+        
+        # Get AI recommendation
+        ai_advice = await get_ai_prediction(projections[:5])
+        
+        response = f"""💎 <b>MEJOR MONEDA PARA INVERTIR</b>
+━━━━━━━━━━━━━━━━━━━━━━━
+
+🏆 <b>RECOMENDACIÓN: {best['symbol']}</b>
+💰 Precio actual: ${best['price']:,.2f}
+
+📊 <b>Proyección {best['symbol']}:</b>
+├ 1 mes:   ${best['proj_1m']:,.2f} ({best['gain_1m']:+.1f}%)
+├ 2 meses: ${best['proj_2m']:,.2f} ({best['gain_2m']:+.1f}%)
+├ 6 meses: ${best['proj_6m']:,.2f} ({best['gain_6m']:+.1f}%)
+└ 12 meses: ${best['proj_12m']:,.2f} ({best['gain_12m']:+.1f}%)
+
+━━━━━━━━━━━━━━━━━━━━━━━
+📈 <b>COMPARACIÓN TOP 5:</b>
+
+{comparison}
+━━━━━━━━━━━━━━━━━━━━━━━
+🤖 <b>IA:</b>
+{ai_advice if ai_advice else "Análisis no disponible"}
+
+⚠️ <i>Proyecciones basadas en rendimiento histórico</i>"""
+        
+        await send_telegram_message(response)
+        return
+    
     # Calculator - check for peso/dollar amounts
     import re
     calc_match = re.search(r'(\d+(?:\.\d+)?)\s*(?:pesos?|mxn|\$)?\s*(btc|eth|sol|bnb|xrp|doge|ada|avax|usdt|usdc)', text_lower)
@@ -1553,10 +1647,9 @@ async def process_telegram_message(text: str, chat_id: str):
             crypto_amount = usd_amount / price
             
             # Calculate potential gains
-            if crypto_amount * price * 1.1 > usd_amount:  # If 10% gain
-                potential_10 = crypto_amount * price * 1.1
-                potential_50 = crypto_amount * price * 1.5
-                potential_100 = crypto_amount * price * 2
+            potential_10 = crypto_amount * price * 1.1
+            potential_50 = crypto_amount * price * 1.5
+            potential_100 = crypto_amount * price * 2
             
             response = f"""🧮 <b>CALCULADORA</b>
 ━━━━━━━━━━━━━━━━━━━
@@ -1592,6 +1685,11 @@ async def process_telegram_message(text: str, chat_id: str):
 • "100 pesos BTC"
 • "500 pesos ETH"
 • "1000 pesos SOL"
+
+💎 <b>Recomendaciones:</b>
+• "Cual comprar para ganar?"
+• "Mejor moneda para invertir"
+• "Top para 6 meses"
 
 📊 Otros comandos:
 • /top3 - Top 3 para invertir
@@ -1640,6 +1738,7 @@ async def process_telegram_message(text: str, chat_id: str):
 Prueba con:
 • Crypto: "BTC", "ETH", "SOL"
 • Calculadora: "100 pesos BTC"
+• Invertir: "Cual comprar para ganar?"
 • /top3 - Mejores para invertir
 • /precios - Ver todos
 • /help - Ayuda""")
