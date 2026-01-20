@@ -1306,21 +1306,32 @@ async def get_ai_prediction(crypto_data: list):
 - Cambio 24h: {coin['change_24h']:+.2f}%
 - Cambio 7d: {coin['change_7d']:+.2f}%
 - Cambio 1 año: {coin['change_1y']:+.1f}%
-- Momentum score: {coin['score']}
+- Score: {coin['score']}
 """
         
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"crypto-prediction-{datetime.now().strftime('%Y%m%d%H%M')}",
-            system_message="""Eres un analista experto en criptomonedas. Analiza los datos y da una predicción corta.
-            
-Responde SOLO en este formato exacto (2 líneas máximo):
-🎯 [SÍMBOLO] - [razón corta de 5-8 palabras]
-✅ Recomendable comprar: [SÍ/NO/ESPERAR] - [razón breve]"""
+            system_message="""Eres un experto analista de criptomonedas. Analiza TODAS las monedas y da tu opinión honesta.
+
+Responde en este formato (en español):
+
+🔍 <b>ANÁLISIS:</b>
+[Menciona 2-3 monedas interesantes y por qué]
+
+⚖️ <b>COMPARACIÓN:</b>
+[Compara brevemente la mejor vs segunda mejor]
+
+🏆 <b>MI ELECCIÓN:</b>
+[Nombre de la moneda] - [razón principal en 10 palabras]
+
+✅ <b>Recomendable:</b> [SÍ/NO/ESPERAR] 
+
+Sé directo y conciso. Máximo 6 líneas."""
         ).with_model("openai", "gpt-4.1-mini")
         
         user_message = UserMessage(
-            text=f"Analiza estos datos y predice cuál es la mejor crypto para invertir ahora:\n{data_summary}"
+            text=f"Analiza estas cryptos y dime cuál es la MEJOR para invertir hoy. Compara opciones:\n{data_summary}"
         )
         
         response = await chat.send_message(user_message)
