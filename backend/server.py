@@ -211,7 +211,7 @@ async def fetch_crypto_prices():
     
     return price_cache.get("prices", FALLBACK_PRICES)
 
-async def send_telegram_message(message: str, chat_id: str = None):
+async def send_telegram_message(message: str, chat_id: str = None, reply_markup: dict = None):
     """Send a message via Telegram bot"""
     bot_token = TELEGRAM_BOT_TOKEN
     target_chat_id = chat_id or TELEGRAM_CHAT_ID
@@ -228,6 +228,9 @@ async def send_telegram_message(message: str, chat_id: str = None):
             "parse_mode": "HTML"
         }
         
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        
         async with httpx.AsyncClient() as http_client:
             response = await http_client.post(url, json=payload, timeout=10.0)
             if response.status_code == 200:
@@ -239,6 +242,35 @@ async def send_telegram_message(message: str, chat_id: str = None):
     except Exception as e:
         logger.error(f"Error sending Telegram message: {e}")
         return False
+
+async def send_main_menu():
+    """Send main menu with buttons"""
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {"text": "💰 Precios", "callback_data": "precios"},
+                {"text": "🏆 Top 3", "callback_data": "top3"}
+            ],
+            [
+                {"text": "💎 Cual Comprar?", "callback_data": "invertir"},
+                {"text": "🧮 Calculadora", "callback_data": "calc_menu"}
+            ],
+            [
+                {"text": "📊 BTC", "callback_data": "crypto_btc"},
+                {"text": "📊 ETH", "callback_data": "crypto_eth"},
+                {"text": "📊 SOL", "callback_data": "crypto_sol"}
+            ],
+            [
+                {"text": "🔄 Actualizar", "callback_data": "refresh"},
+                {"text": "❓ Ayuda", "callback_data": "help"}
+            ]
+        ]
+    }
+    
+    await send_telegram_message("""🤖 <b>MENÚ PRINCIPAL</b>
+━━━━━━━━━━━━━━━━━━━
+
+Toca un botón para continuar:""", reply_markup=keyboard)
 
 async def get_or_create_portfolio(user_id: str = "default_user") -> UserPortfolio:
     """Get or create user portfolio"""
