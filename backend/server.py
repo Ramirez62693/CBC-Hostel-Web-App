@@ -1519,23 +1519,86 @@ async def process_telegram_message(text: str, chat_id: str):
     crypto_keywords = ['btc', 'eth', 'usdt', 'bnb', 'sol', 'xrp', 'usdc', 'doge', 'ada', 'avax',
                        'bitcoin', 'ethereum', 'tether', 'solana', 'dogecoin', 'cardano', 'avalanche']
     
+    # Calculator - check for peso/dollar amounts
+    import re
+    calc_match = re.search(r'(\d+(?:\.\d+)?)\s*(?:pesos?|mxn|\$)?\s*(btc|eth|sol|bnb|xrp|doge|ada|avax|usdt|usdc)', text_lower)
+    
+    if calc_match:
+        amount = float(calc_match.group(1))
+        symbol = calc_match.group(2).upper()
+        
+        # Check if it's pesos (assume pesos if no $ at start or if "pesos" mentioned)
+        is_pesos = 'peso' in text_lower or 'mxn' in text_lower or (not text_lower.startswith('$'))
+        
+        # Convert pesos to USD (approx 17 MXN = 1 USD)
+        if is_pesos:
+            usd_amount = amount / 17
+            currency_text = f"${amount:,.0f} MXN (${usd_amount:,.2f} USD)"
+        else:
+            usd_amount = amount
+            currency_text = f"${amount:,.2f} USD"
+        
+        # Get current price
+        prices = await fetch_crypto_prices()
+        symbol_to_id = {
+            'BTC': 'bitcoin', 'ETH': 'ethereum', 'USDT': 'tether', 'BNB': 'binancecoin',
+            'SOL': 'solana', 'XRP': 'ripple', 'USDC': 'usd-coin', 'DOGE': 'dogecoin',
+            'ADA': 'cardano', 'AVAX': 'avalanche-2'
+        }
+        
+        crypto_id = symbol_to_id.get(symbol)
+        if crypto_id and crypto_id in prices:
+            coin = prices[crypto_id]
+            price = coin['current_price']
+            crypto_amount = usd_amount / price
+            
+            # Calculate potential gains
+            if crypto_amount * price * 1.1 > usd_amount:  # If 10% gain
+                potential_10 = crypto_amount * price * 1.1
+                potential_50 = crypto_amount * price * 1.5
+                potential_100 = crypto_amount * price * 2
+            
+            response = f"""🧮 <b>CALCULADORA</b>
+━━━━━━━━━━━━━━━━━━━
+
+💵 Inviertes: {currency_text}
+
+🪙 Obtienes: <b>{crypto_amount:.8f} {symbol}</b>
+
+💰 Precio actual: ${price:,.2f} USD
+
+📊 <b>Si {symbol} sube:</b>
+• +10% → ${potential_10:,.2f} USD
+• +50% → ${potential_50:,.2f} USD  
+• +100% → ${potential_100:,.2f} USD
+
+━━━━━━━━━━━━━━━━━━━
+💡 Ejemplo: "500 pesos ETH" """
+            
+            await send_telegram_message(response)
+            return
+    
     # Commands
     if text_lower in ['/start', '/help', 'help', 'ayuda']:
         response = """🤖 <b>Comandos del Bot</b>
 ━━━━━━━━━━━━━━━━━━━
 
-Pregúntame sobre cualquier crypto:
+💬 Pregúntame sobre cualquier crypto:
 • "BTC" o "Bitcoin"
 • "ETH" o "Ethereum"
 • "SOL" o "Solana"
-• etc...
 
-Otros comandos:
+🧮 <b>Calculadora:</b>
+• "100 pesos BTC"
+• "500 pesos ETH"
+• "1000 pesos SOL"
+
+📊 Otros comandos:
 • /top3 - Top 3 para invertir
 • /precios - Todos los precios
 • /help - Esta ayuda
 
-📊 También recibes actualizaciones automáticas cada 5 min"""
+📱 Recibes updates cada 5 min"""
         await send_telegram_message(response)
         return
     
@@ -1575,10 +1638,11 @@ Otros comandos:
     await send_telegram_message("""🤔 No entendí tu pregunta.
 
 Prueba con:
-• Nombre de crypto: "BTC", "ETH", "SOL"
-• /top3 - Ver mejores para invertir
-• /precios - Ver todos los precios
-• /help - Ver ayuda""")
+• Crypto: "BTC", "ETH", "SOL"
+• Calculadora: "100 pesos BTC"
+• /top3 - Mejores para invertir
+• /precios - Ver todos
+• /help - Ayuda""")
 
 async def telegram_listener_loop():
     """Listen for incoming Telegram messages"""
