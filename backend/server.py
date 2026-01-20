@@ -1724,6 +1724,40 @@ async def process_telegram_message(text: str, chat_id: str):
         await send_investment_recommendations()
         return
     
+    if text_lower in ['/invertir', 'invertir']:
+        await process_telegram_message("cual comprar invertir mejor", chat_id)
+        return
+    
+    if text_lower in ['/calc', 'calc', 'calculadora']:
+        keyboard = {
+            "inline_keyboard": [
+                [
+                    {"text": "100 pesos", "callback_data": "calc_100"},
+                    {"text": "500 pesos", "callback_data": "calc_500"},
+                    {"text": "1000 pesos", "callback_data": "calc_1000"}
+                ],
+                [
+                    {"text": "BTC", "callback_data": "buy_500_btc"},
+                    {"text": "ETH", "callback_data": "buy_500_eth"},
+                    {"text": "SOL", "callback_data": "buy_500_sol"}
+                ]
+            ]
+        }
+        await send_telegram_message("""🧮 <b>CALCULADORA</b>
+━━━━━━━━━━━━━━━━━━━
+
+Escribe: "100 pesos BTC"
+
+O selecciona cantidad:""", reply_markup=keyboard)
+        return
+    
+    if text_lower in ['/btc', '/eth', '/sol', '/doge', '/xrp', '/ada', '/bnb', '/avax']:
+        symbol = text_lower.replace('/', '').upper()
+        info = await get_crypto_info(symbol)
+        if info:
+            await send_telegram_message(info)
+        return
+    
     if text_lower in ['/precios', 'precios', 'prices']:
         prices = await fetch_crypto_prices()
         price_text = ""
