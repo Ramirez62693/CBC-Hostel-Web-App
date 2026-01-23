@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Volume1, Check, ExternalLink, Loader2, Tv } from 'lucide-react';
+import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Volume1, Check, ExternalLink, Loader2, Tv, Star, Users, TrendingUp } from 'lucide-react';
 import { tmdbService } from '../services/tmdb';
 import { GENRES } from '../data/mock';
 
@@ -57,7 +57,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             setIsPlaying(true);
           }
         } else {
-          // No TMDB trailer - use YouTube search
           setUseYouTubeSearch(true);
           if (autoPlay) {
             setIsPlaying(true);
@@ -86,14 +85,9 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   // Handle volume change
   const handleVolumeChange = (newVolume) => {
     setVolume(newVolume);
-    if (newVolume === 0) {
-      setIsMuted(true);
-    } else {
-      setIsMuted(false);
-    }
+    setIsMuted(newVolume === 0);
   };
 
-  // Toggle mute
   const toggleMute = () => {
     setIsMuted(!isMuted);
   };
@@ -104,17 +98,45 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     return <Volume2 className="w-5 h-5 text-white" />;
   };
 
+  // Get rating color based on score
+  const getRatingColor = (rating) => {
+    if (rating >= 8) return 'text-green-400';
+    if (rating >= 6) return 'text-yellow-400';
+    if (rating >= 4) return 'text-orange-400';
+    return 'text-red-400';
+  };
+
+  // Get recommendation text based on rating
+  const getRecommendation = (rating) => {
+    if (rating >= 8) return { text: 'Muy Recomendada', color: 'bg-green-500/20 text-green-400' };
+    if (rating >= 7) return { text: 'Recomendada', color: 'bg-green-500/20 text-green-400' };
+    if (rating >= 6) return { text: 'Buena', color: 'bg-yellow-500/20 text-yellow-400' };
+    if (rating >= 5) return { text: 'Regular', color: 'bg-orange-500/20 text-orange-400' };
+    return { text: 'No Recomendada', color: 'bg-red-500/20 text-red-400' };
+  };
+
+  // Format vote count
+  const formatVotes = (count) => {
+    if (!count) return '0';
+    if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
+    if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+    return count.toString();
+  };
+
   const backdropUrl = tmdbService.getImageUrl(content.backdrop_path, 'original');
   const posterUrl = tmdbService.getImageUrl(content.poster_path, 'w500');
-  const rating = Math.round((content.vote_average || 0) * 10);
+  const rating = details?.vote_average || content.vote_average || 0;
+  const voteCount = details?.vote_count || content.vote_count || 0;
+  const popularity = details?.popularity || content.popularity || 0;
   const year = (content.release_date || content.first_air_date || '').split('-')[0];
   const runtime = details?.runtime || details?.episode_run_time?.[0];
   const genres = details?.genres?.map(g => g.name) || content.genre_ids?.map(id => GENRES[id]).filter(Boolean);
+  const recommendation = getRecommendation(rating);
 
   // YouTube search query for embedding
   const youtubeSearchQuery = encodeURIComponent(`${title} ${year} official trailer`);
   
-  // Get watch providers for US (or first available region)
+  // Get watch providers
   const getProviders = () => {
     if (!watchProviders) return null;
     return watchProviders.US || watchProviders.GB || watchProviders.CA || watchProviders.MX || Object.values(watchProviders)[0];
@@ -125,7 +147,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   // Render video player
   const renderVideoPlayer = () => {
     if (trailerKey) {
-      // TMDB trailer found - use direct embed
       return (
         <iframe
           ref={iframeRef}
@@ -137,7 +158,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         />
       );
     } else if (useYouTubeSearch) {
-      // No TMDB trailer - use YouTube search embed
       return (
         <iframe
           src={`https://www.youtube.com/embed?listType=search&list=${youtubeSearchQuery}`}
@@ -187,12 +207,12 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 >
                   <Play className="w-8 h-8 md:w-10 md:h-10 text-black fill-black ml-1" />
                 </button>
-                <p className="text-white text-sm">Click to play trailer</p>
+                <p className="text-white text-sm">Ver trailer</p>
               </div>
             </div>
           )}
           
-          {/* Volume Control - only when playing */}
+          {/* Volume Control */}
           {isPlaying && (
             <div 
               className="absolute bottom-4 left-4 flex items-center gap-2"
@@ -206,7 +226,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 {getVolumeIcon()}
               </button>
               
-              {/* Volume Slider */}
               <div className={`flex items-center gap-2 bg-black/80 rounded-full px-3 py-2 transition-all duration-300 ${showVolumeSlider ? 'opacity-100 w-36' : 'opacity-0 w-0 overflow-hidden'}`}>
                 <input
                   type="range"
@@ -236,7 +255,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 className="flex items-center gap-2 px-4 md:px-6 py-2 bg-white text-black font-semibold rounded hover:bg-white/80 transition-colors text-sm md:text-base"
               >
                 <Play className="w-5 h-5 fill-black" />
-                Play Trailer
+                Ver Trailer
               </button>
             )}
             
@@ -256,39 +275,89 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
           </div>
         </div>
 
-        {/* Info Section */}
-        <div className="p-4 md:p-6 pt-2 grid md:grid-cols-3 gap-6 md:gap-8">
-          <div className="md:col-span-2">
-            <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-4 text-xs md:text-sm">
-              <span className="text-green-500 font-semibold">{rating}% Match</span>
-              {year && <span className="text-gray-400">{year}</span>}
-              <span className="border border-gray-500 px-1.5 py-0.5 text-xs text-gray-400">16+</span>
-              {runtime && <span className="text-gray-400">{runtime}m</span>}
-              <span className="border border-gray-500 px-1.5 py-0.5 text-xs text-gray-400">HD</span>
+        {/* Rating & Info Section - NEW DESIGN */}
+        <div className="px-4 md:px-6 pb-4">
+          <div className="bg-[#222] rounded-lg p-4">
+            {/* Recommendation Badge */}
+            <div className="flex flex-wrap items-center gap-3 mb-4">
+              <span className={`px-3 py-1 rounded-full text-sm font-semibold ${recommendation.color}`}>
+                {recommendation.text}
+              </span>
+              {year && <span className="text-gray-400 text-sm">{year}</span>}
+              <span className="border border-gray-500 px-2 py-0.5 text-xs text-gray-400 rounded">16+</span>
+              {runtime && <span className="text-gray-400 text-sm">{runtime} min</span>}
+              <span className="border border-gray-500 px-2 py-0.5 text-xs text-gray-400 rounded">HD</span>
             </div>
-            
+
+            {/* Rating Stats */}
+            <div className="grid grid-cols-3 gap-4 mb-4">
+              {/* User Rating */}
+              <div className="bg-[#2a2a2a] rounded-lg p-3 text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <Star className="w-5 h-5 text-yellow-500 fill-yellow-500" />
+                  <span className={`text-2xl font-bold ${getRatingColor(rating)}`}>
+                    {rating.toFixed(1)}
+                  </span>
+                  <span className="text-gray-500 text-sm">/10</span>
+                </div>
+                <p className="text-gray-400 text-xs">Rating de usuarios</p>
+              </div>
+
+              {/* Vote Count */}
+              <div className="bg-[#2a2a2a] rounded-lg p-3 text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <Users className="w-5 h-5 text-blue-400" />
+                  <span className="text-2xl font-bold text-white">
+                    {formatVotes(voteCount)}
+                  </span>
+                </div>
+                <p className="text-gray-400 text-xs">Personas la vieron</p>
+              </div>
+
+              {/* Popularity */}
+              <div className="bg-[#2a2a2a] rounded-lg p-3 text-center">
+                <div className="flex items-center justify-center gap-1 mb-1">
+                  <TrendingUp className="w-5 h-5 text-green-400" />
+                  <span className="text-2xl font-bold text-white">
+                    #{Math.round(popularity / 100) || 1}
+                  </span>
+                </div>
+                <p className="text-gray-400 text-xs">Popularidad</p>
+              </div>
+            </div>
+
+            {/* Genres */}
+            {genres && genres.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-4">
+                {genres.map((genre) => (
+                  <span 
+                    key={genre} 
+                    className="px-3 py-1 bg-[#E50914]/20 text-[#E50914] rounded-full text-xs font-medium"
+                  >
+                    {genre}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Description */}
             <p className="text-gray-300 text-sm leading-relaxed">
-              {details?.overview || content.overview || 'No description available.'}
+              {details?.overview || content.overview || 'No hay descripción disponible.'}
             </p>
-          </div>
-          
-          <div className="space-y-3 text-sm">
+
+            {/* Cast */}
             {details?.credits?.cast && details.credits.cast.length > 0 && (
-              <div>
-                <span className="text-gray-500">Cast: </span>
-                <span className="text-gray-300">
-                  {details.credits.cast.slice(0, 4).map(c => c.name).join(', ')}
+              <div className="mt-4 pt-4 border-t border-gray-700">
+                <span className="text-gray-500 text-sm">Reparto: </span>
+                <span className="text-gray-300 text-sm">
+                  {details.credits.cast.slice(0, 5).map(c => c.name).join(', ')}
                 </span>
               </div>
             )}
-            {genres && genres.length > 0 && (
-              <div>
-                <span className="text-gray-500">Genres: </span>
-                <span className="text-gray-300">{genres.join(', ')}</span>
-              </div>
-            )}
+
+            {/* Tagline */}
             {details?.tagline && (
-              <div className="text-gray-300 italic">"{details.tagline}"</div>
+              <p className="mt-3 text-gray-400 italic text-sm">"{details.tagline}"</p>
             )}
           </div>
         </div>
@@ -299,13 +368,13 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             <div className="bg-[#222] rounded-lg p-4">
               <div className="flex items-center gap-2 mb-4">
                 <Tv className="w-5 h-5 text-[#E50914]" />
-                <h3 className="text-lg font-semibold text-white">Where to Watch</h3>
+                <h3 className="text-lg font-semibold text-white">Dónde Ver</h3>
               </div>
               
               {/* Streaming */}
               {providers.flatrate && providers.flatrate.length > 0 && (
                 <div className="mb-4">
-                  <p className="text-gray-400 text-xs uppercase mb-2">Stream</p>
+                  <p className="text-gray-400 text-xs uppercase mb-2">Streaming</p>
                   <div className="flex flex-wrap gap-2">
                     {providers.flatrate.map((provider) => (
                       <a
@@ -321,7 +390,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                           className="w-6 h-6 rounded"
                         />
                         <span className="text-white text-sm">{provider.provider_name}</span>
-                        <ExternalLink className="w-3 h-3 text-gray-400" />
                       </a>
                     ))}
                   </div>
@@ -331,7 +399,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
               {/* Rent */}
               {providers.rent && providers.rent.length > 0 && (
                 <div className="mb-4">
-                  <p className="text-gray-400 text-xs uppercase mb-2">Rent</p>
+                  <p className="text-gray-400 text-xs uppercase mb-2">Rentar</p>
                   <div className="flex flex-wrap gap-2">
                     {providers.rent.slice(0, 5).map((provider) => (
                       <a
@@ -347,7 +415,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                           className="w-6 h-6 rounded"
                         />
                         <span className="text-white text-sm">{provider.provider_name}</span>
-                        <ExternalLink className="w-3 h-3 text-gray-400" />
                       </a>
                     ))}
                   </div>
@@ -357,7 +424,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
               {/* Buy */}
               {providers.buy && providers.buy.length > 0 && (
                 <div>
-                  <p className="text-gray-400 text-xs uppercase mb-2">Buy</p>
+                  <p className="text-gray-400 text-xs uppercase mb-2">Comprar</p>
                   <div className="flex flex-wrap gap-2">
                     {providers.buy.slice(0, 5).map((provider) => (
                       <a
@@ -373,16 +440,11 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                           className="w-6 h-6 rounded"
                         />
                         <span className="text-white text-sm">{provider.provider_name}</span>
-                        <ExternalLink className="w-3 h-3 text-gray-400" />
                       </a>
                     ))}
                   </div>
                 </div>
               )}
-
-              <p className="text-gray-500 text-xs mt-3">
-                Powered by JustWatch
-              </p>
             </div>
           </div>
         )}
@@ -390,7 +452,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         {/* Similar Content */}
         {similarContent.length > 0 && (
           <div className="px-4 md:px-6 pb-6 md:pb-8">
-            <h3 className="text-lg md:text-xl font-semibold text-white mb-4">More Like This</h3>
+            <h3 className="text-lg md:text-xl font-semibold text-white mb-4">Más Como Esta</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
               {similarContent.slice(0, 8).map((item) => (
                 <div key={item.id} className="relative group cursor-pointer">
