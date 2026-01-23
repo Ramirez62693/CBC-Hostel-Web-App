@@ -250,6 +250,16 @@ function App() {
               } 
             />
             
+            {/* What to Watch Page */}
+            <Route 
+              path="/what-to-watch" 
+              element={
+                <ProtectedRoute>
+                  <WhatToWatchPage />
+                </ProtectedRoute>
+              } 
+            />
+            
             {/* Protected Main App */}
             <Route 
               path="/*" 
