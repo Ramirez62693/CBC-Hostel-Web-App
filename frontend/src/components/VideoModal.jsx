@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Check, ExternalLink, Loader2 } from 'lucide-react';
+import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Check, ExternalLink, Loader2, Tv } from 'lucide-react';
 import { tmdbService } from '../services/tmdb';
 import { GENRES } from '../data/mock';
 
@@ -12,14 +12,15 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const [similarContent, setSimilarContent] = useState([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [watchProviders, setWatchProviders] = useState(null);
 
   const title = content.title || content.name || content.original_title || content.original_name;
+  const type = content.media_type === 'tv' || content.first_air_date ? 'tv' : 'movie';
 
   useEffect(() => {
     const fetchDetails = async () => {
       setLoading(true);
       try {
-        const type = content.media_type === 'tv' || content.first_air_date ? 'tv' : 'movie';
         const data = type === 'tv'
           ? await tmdbService.getTVDetails(content.id)
           : await tmdbService.getMovieDetails(content.id);
@@ -27,7 +28,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         setDetails(data);
         setSimilarContent(data.similar?.results?.slice(0, 12) || []);
 
-        // Find trailer - try multiple video types
+        // Find trailer
         const videos = data.videos?.results || [];
         const trailer = videos.find(v => v.type === 'Trailer' && v.site === 'YouTube')
           || videos.find(v => v.type === 'Teaser' && v.site === 'YouTube')
@@ -40,6 +41,10 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             setIsPlaying(true);
           }
         }
+
+        // Fetch watch providers
+        const providers = await tmdbService.getWatchProviders(content.id, type);
+        setWatchProviders(providers);
       } catch (error) {
         console.error('Error fetching details:', error);
       } finally {
@@ -50,7 +55,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     fetchDetails();
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = 'auto'; };
-  }, [content, autoPlay]);
+  }, [content, autoPlay, type]);
 
   const backdropUrl = tmdbService.getImageUrl(content.backdrop_path, 'original');
   const posterUrl = tmdbService.getImageUrl(content.poster_path, 'w500');
@@ -61,6 +66,14 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
 
   // YouTube search URL as fallback
   const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(title + ' trailer')}`;
+
+  // Get watch providers for US (or first available region)
+  const getProviders = () => {
+    if (!watchProviders) return null;
+    return watchProviders.US || watchProviders.GB || watchProviders.CA || Object.values(watchProviders)[0];
+  };
+
+  const providers = getProviders();
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/90 py-4 md:py-8" onClick={onClose}>
@@ -97,7 +110,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 alt={title} 
                 className="w-full h-full object-cover" 
               />
-              {/* Play Button Overlay */}
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50">
                 {trailerKey ? (
                   <button
@@ -125,7 +137,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             </div>
           )}
           
-          {/* Sound Control - only when playing */}
           {isPlaying && trailerKey && (
             <div className="absolute bottom-4 left-4 flex items-center gap-3">
               <button 
@@ -152,7 +163,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 className="flex items-center gap-2 px-4 md:px-6 py-2 bg-white text-black font-semibold rounded hover:bg-white/80 transition-colors text-sm md:text-base"
               >
                 <Play className="w-5 h-5 fill-black" />
-                Play
+                Play Trailer
               </button>
             )}
             
@@ -221,6 +232,100 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             )}
           </div>
         </div>
+
+        {/* Where to Watch Section */}
+        {providers && (providers.flatrate || providers.rent || providers.buy) && (
+          <div className="px-4 md:px-6 pb-4">
+            <div className="bg-[#222] rounded-lg p-4">
+              <div className="flex items-center gap-2 mb-4">
+                <Tv className="w-5 h-5 text-[#E50914]" />
+                <h3 className="text-lg font-semibold text-white">Where to Watch</h3>
+              </div>
+              
+              {/* Streaming */}
+              {providers.flatrate && providers.flatrate.length > 0 && (
+                <div className="mb-4">
+                  <p className="text-gray-400 text-xs uppercase mb-2">Stream</p>
+                  <div className="flex flex-wrap gap-2">
+                    {providers.flatrate.map((provider) => (
+                      <a
+                        key={provider.provider_id}
+                        href={providers.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 bg-[#333] hover:bg-[#444] px-3 py-2 rounded-lg transition-colors"
+                      >
+                        <img 
+                          src={`https://image.tmdb.org/t/p/w45${provider.logo_path}`} 
+                          alt={provider.provider_name}
+                          className="w-6 h-6 rounded"
+                        />
+                        <span className="text-white text-sm">{provider.provider_name}</span>
+                        <ExternalLink className="w-3 h-3 text-gray-400" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Rent */}
+              {providers.rent && providers.rent.length > 0 && (
+                <div className="mb-4">
+                  <p className="text-gray-400 text-xs uppercase mb-2">Rent</p>
+                  <div className="flex flex-wrap gap-2">
+                    {providers.rent.slice(0, 5).map((provider) => (
+                      <a
+                        key={provider.provider_id}
+                        href={providers.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 bg-[#333] hover:bg-[#444] px-3 py-2 rounded-lg transition-colors"
+                      >
+                        <img 
+                          src={`https://image.tmdb.org/t/p/w45${provider.logo_path}`} 
+                          alt={provider.provider_name}
+                          className="w-6 h-6 rounded"
+                        />
+                        <span className="text-white text-sm">{provider.provider_name}</span>
+                        <ExternalLink className="w-3 h-3 text-gray-400" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Buy */}
+              {providers.buy && providers.buy.length > 0 && (
+                <div>
+                  <p className="text-gray-400 text-xs uppercase mb-2">Buy</p>
+                  <div className="flex flex-wrap gap-2">
+                    {providers.buy.slice(0, 5).map((provider) => (
+                      <a
+                        key={provider.provider_id}
+                        href={providers.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 bg-[#333] hover:bg-[#444] px-3 py-2 rounded-lg transition-colors"
+                      >
+                        <img 
+                          src={`https://image.tmdb.org/t/p/w45${provider.logo_path}`} 
+                          alt={provider.provider_name}
+                          className="w-6 h-6 rounded"
+                        />
+                        <span className="text-white text-sm">{provider.provider_name}</span>
+                        <ExternalLink className="w-3 h-3 text-gray-400" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-gray-500 text-xs mt-3">
+                Powered by JustWatch • Click to view on streaming service
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Similar Content */}
         {similarContent.length > 0 && (
