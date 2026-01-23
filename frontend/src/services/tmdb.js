@@ -115,6 +115,31 @@ export const tmdbService = {
     const data = await fetchWithRetry(`${TMDB_BASE_URL}/discover/movie?api_key=${currentKey}&with_genres=${genreId}`);
     return data.results || [];
   },
+
+  getWatchProviders: async (id, type = 'movie') => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/${type}/${id}/watch/providers?api_key=${currentKey}`);
+    return data.results || {};
+  },
+
+  getTopRatedMovies: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/movie/top_rated?api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  getTopRatedTV: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/tv/top_rated?api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  getTrendingMovies: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/trending/movie/week?api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  getTrendingTV: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/trending/tv/week?api_key=${currentKey}`);
+    return data.results || [];
+  },
 };
 
 export default tmdbService;
