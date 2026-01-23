@@ -21,10 +21,11 @@ const HeroBanner = ({ onPlayClick, onInfoClick }) => {
           // Fetch trailer
           const type = featured.media_type || 'movie';
           const videos = await tmdbService.getVideos(featured.id, type);
-          const trailer = videos.find(v => v.type === 'Trailer' && v.site === 'YouTube');
+          const trailer = videos.find(v => v.type === 'Trailer' && v.site === 'YouTube')
+            || videos.find(v => v.type === 'Teaser' && v.site === 'YouTube');
           if (trailer) {
             setTrailerKey(trailer.key);
-            setTimeout(() => setShowVideo(true), 3000);
+            // Don't auto-play video in hero - let user click play
           }
         }
       } catch (error) {
@@ -53,10 +54,10 @@ const HeroBanner = ({ onPlayClick, onInfoClick }) => {
       <div className="absolute inset-0">
         {showVideo && trailerKey ? (
           <iframe
-            src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=0&loop=1&playlist=${trailerKey}&showinfo=0&rel=0&modestbranding=1`}
+            src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=0&loop=1&playlist=${trailerKey}&showinfo=0&rel=0&modestbranding=1&playsinline=1`}
             className="w-full h-full object-cover scale-125"
             style={{ pointerEvents: 'none' }}
-            allow="autoplay; encrypted-media"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             title="Trailer"
           />
@@ -129,10 +130,17 @@ const HeroBanner = ({ onPlayClick, onInfoClick }) => {
       <div className="absolute bottom-32 md:bottom-40 right-4 md:right-12 flex items-center gap-4 z-20">
         {trailerKey && (
           <button
-            onClick={() => setIsMuted(!isMuted)}
+            onClick={() => {
+              if (!showVideo) {
+                setShowVideo(true);
+                setIsMuted(false);
+              } else {
+                setIsMuted(!isMuted);
+              }
+            }}
             className="w-10 h-10 rounded-full border border-white/50 flex items-center justify-center hover:border-white transition-colors bg-black/30"
           >
-            {isMuted ? (
+            {isMuted || !showVideo ? (
               <VolumeX className="w-5 h-5 text-white" />
             ) : (
               <Volume2 className="w-5 h-5 text-white" />
