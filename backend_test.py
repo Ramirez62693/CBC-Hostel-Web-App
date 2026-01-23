@@ -253,7 +253,7 @@ class NetflixCloneAuthTester:
                 if isinstance(data, list) and len(data) >= 2:  # Should have admin + test user
                     # Check if both admin and test user are present
                     emails = [user.get("email") for user in data]
-                    has_admin = "admin@netflix-clone.com" in emails
+                    has_admin = "ramirez62693@gmail.com" in emails
                     has_test_user = any("testuser" in email for email in emails)
                     
                     if has_admin and has_test_user:
