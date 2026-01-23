@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Bell, ChevronDown, Menu, X } from 'lucide-react';
-import { NAV_ITEMS, PROFILES } from '../data/mock';
+import { Search, Bell, ChevronDown, X, Settings, LogOut } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { NAV_ITEMS } from '../data/mock';
+import { useAuth } from '../context/AuthContext';
 
-const Navbar = ({ onSearch, onProfileClick }) => {
+const Navbar = ({ onSearch }) => {
+  const { user, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
+  
   const [isScrolled, setIsScrolled] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -24,6 +29,11 @@ const Navbar = ({ onSearch, onProfileClick }) => {
     }
   };
 
+  const handleLogout = () => {
+    logout();
+    navigate('/auth');
+  };
+
   return (
     <nav
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
@@ -34,7 +44,7 @@ const Navbar = ({ onSearch, onProfileClick }) => {
         {/* Left Section */}
         <div className="flex items-center gap-6">
           {/* Netflix Clone Logo */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 cursor-pointer" onClick={() => navigate('/')}>
             <span className="text-[#E50914] font-bold text-xl md:text-2xl tracking-wider" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
               NETFLIX
             </span>
@@ -107,42 +117,57 @@ const Navbar = ({ onSearch, onProfileClick }) => {
             onMouseLeave={() => setShowProfileMenu(false)}
           >
             <button className="flex items-center gap-2">
-              <img
-                src={PROFILES[0].avatar}
-                alt="Profile"
-                className="w-8 h-8 rounded"
-              />
+              <div className="w-8 h-8 rounded bg-gradient-to-br from-[#E50914] to-[#B20710] flex items-center justify-center text-white font-bold">
+                {user?.email?.[0]?.toUpperCase() || 'U'}
+              </div>
               <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${showProfileMenu ? 'rotate-180' : ''}`} />
             </button>
 
             {/* Profile Dropdown */}
             {showProfileMenu && (
               <div className="absolute right-0 top-10 w-56 bg-black/95 border border-gray-700 rounded shadow-lg py-2">
-                {PROFILES.filter(p => !p.isAdd).map((profile) => (
+                {/* User Info */}
+                <div className="px-4 py-3 border-b border-gray-700">
+                  <p className="text-white font-medium">{user?.name || user?.email?.split('@')[0]}</p>
+                  <p className="text-gray-400 text-sm truncate">{user?.email}</p>
+                  {isAdmin && (
+                    <span className="inline-block mt-1 text-xs bg-[#E50914] px-2 py-0.5 rounded">ADMIN</span>
+                  )}
+                </div>
+                
+                {/* Admin Link */}
+                {isAdmin && (
                   <button
-                    key={profile.id}
-                    className="w-full flex items-center gap-3 px-4 py-2 hover:underline"
-                    onClick={() => onProfileClick && onProfileClick(profile)}
+                    onClick={() => navigate('/admin')}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-gray-800 transition-colors"
                   >
-                    <img src={profile.avatar} alt={profile.name} className="w-8 h-8 rounded" />
-                    <span className="text-sm text-gray-300">{profile.name}</span>
+                    <Settings className="w-5 h-5" />
+                    <span className="text-sm">Admin Panel</span>
                   </button>
-                ))}
+                )}
+                
+                {/* Manage Account */}
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-gray-800 transition-colors">
+                  <span className="text-sm">Manage Profiles</span>
+                </button>
+                
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-gray-800 transition-colors">
+                  <span className="text-sm">Account</span>
+                </button>
+                
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-gray-800 transition-colors">
+                  <span className="text-sm">Help Center</span>
+                </button>
+                
+                {/* Sign Out */}
                 <div className="border-t border-gray-700 mt-2 pt-2">
-                  <button className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:underline">
-                    Manage Profiles
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-gray-800 transition-colors"
+                  >
+                    <LogOut className="w-5 h-5" />
+                    <span className="text-sm">Sign out of Netflix</span>
                   </button>
-                  <button className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:underline">
-                    Account
-                  </button>
-                  <button className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:underline">
-                    Help Center
-                  </button>
-                  <div className="border-t border-gray-700 mt-2 pt-2">
-                    <button className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:underline">
-                      Sign out of Netflix
-                    </button>
-                  </div>
                 </div>
               </div>
             )}
@@ -162,6 +187,15 @@ const Navbar = ({ onSearch, onProfileClick }) => {
               {item.label}
             </a>
           ))}
+          {isAdmin && (
+            <button
+              onClick={() => navigate('/admin')}
+              className="w-full text-left px-6 py-3 text-[#E50914] hover:bg-gray-800 transition-colors flex items-center gap-2"
+            >
+              <Settings className="w-4 h-4" />
+              Admin Panel
+            </button>
+          )}
         </div>
       )}
     </nav>
