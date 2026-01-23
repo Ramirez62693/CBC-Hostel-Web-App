@@ -3,9 +3,9 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
-  Users, Key, Shield, Copy, Check, Trash2, Ban, 
+  Users, Link as LinkIcon, Shield, Copy, Check, Trash2, Ban, 
   UserCheck, RefreshCw, Plus, X, ChevronLeft,
-  Activity, Clock, Globe, Mail
+  Activity, Clock, Globe, Mail, ExternalLink
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -20,11 +20,8 @@ const AdminPanel = () => {
   const [inviteCodes, setInviteCodes] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [copiedCode, setCopiedCode] = useState(null);
-  const [showNewCodeModal, setShowNewCodeModal] = useState(false);
-  const [newCodeMaxUses, setNewCodeMaxUses] = useState(1);
-  const [newCodeExpiry, setNewCodeExpiry] = useState(7);
-  const [creatingCode, setCreatingCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(null);
+  const [creatingLink, setCreatingLink] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -55,32 +52,37 @@ const AdminPanel = () => {
     fetchData();
   }, [isAdmin, navigate, fetchData]);
 
-  const createInviteCode = async () => {
-    setCreatingCode(true);
+  // Create a new invite link (single use, 7 days expiry)
+  const createInviteLink = async () => {
+    setCreatingLink(true);
     try {
       const response = await axios.post(`${API}/admin/invite-codes`, {
-        max_uses: newCodeMaxUses,
-        expires_in_days: newCodeExpiry
+        max_uses: 1,
+        expires_in_days: 7
       });
-      setInviteCodes([response.data, ...inviteCodes]);
-      setShowNewCodeModal(false);
-      setNewCodeMaxUses(1);
-      setNewCodeExpiry(7);
+      const newCode = response.data;
+      setInviteCodes([newCode, ...inviteCodes]);
+      
+      // Auto-copy the new link
+      const link = `${window.location.origin}/auth?code=${newCode.code}`;
+      navigator.clipboard.writeText(link);
+      setCopiedLink(newCode.code);
+      setTimeout(() => setCopiedLink(null), 3000);
     } catch (error) {
-      console.error('Error creating invite code:', error);
+      console.error('Error creating invite link:', error);
     } finally {
-      setCreatingCode(false);
+      setCreatingLink(false);
     }
   };
 
-  const deactivateCode = async (codeId) => {
+  const deactivateLink = async (codeId) => {
     try {
       await axios.delete(`${API}/admin/invite-codes/${codeId}`);
       setInviteCodes(inviteCodes.map(c => 
         c.id === codeId ? { ...c, is_active: false } : c
       ));
     } catch (error) {
-      console.error('Error deactivating code:', error);
+      console.error('Error deactivating link:', error);
     }
   };
 
@@ -90,18 +92,18 @@ const AdminPanel = () => {
       setUsers(users.map(u => 
         u.id === userId ? { ...u, status } : u
       ));
-      fetchData(); // Refresh stats
+      fetchData();
     } catch (error) {
       console.error('Error updating user status:', error);
     }
   };
 
   const deleteUser = async (userId) => {
-    if (!window.confirm('Are you sure you want to delete this user?')) return;
+    if (!window.confirm('Are you sure you want to remove this user?')) return;
     try {
       await axios.delete(`${API}/admin/users/${userId}`);
       setUsers(users.filter(u => u.id !== userId));
-      fetchData(); // Refresh stats
+      fetchData();
     } catch (error) {
       console.error('Error deleting user:', error);
     }
@@ -110,13 +112,17 @@ const AdminPanel = () => {
   const copyInviteLink = (code) => {
     const link = `${window.location.origin}/auth?code=${code}`;
     navigator.clipboard.writeText(link);
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2000);
+    setCopiedLink(code);
+    setTimeout(() => setCopiedLink(null), 2000);
   };
 
   const formatDate = (dateStr) => {
     if (!dateStr) return 'Never';
     return new Date(dateStr).toLocaleString();
+  };
+
+  const getActiveLinksCount = () => {
+    return inviteCodes.filter(c => c.is_active && c.used_count < c.max_uses).length;
   };
 
   if (loading) {
@@ -142,7 +148,7 @@ const AdminPanel = () => {
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <span className="text-gray-400 text-sm">{user?.email}</span>
+            <span className="text-gray-400 text-sm hidden sm:block">{user?.email}</span>
             <button 
               onClick={logout}
               className="text-gray-400 hover:text-white text-sm"
@@ -186,10 +192,10 @@ const AdminPanel = () => {
             </div>
             <div className="bg-[#181818] rounded-lg p-4 border border-gray-800">
               <div className="flex items-center gap-3">
-                <Key className="w-8 h-8 text-yellow-500" />
+                <LinkIcon className="w-8 h-8 text-yellow-500" />
                 <div>
-                  <p className="text-2xl font-bold">{stats.active_invite_codes}</p>
-                  <p className="text-gray-400 text-sm">Active Codes</p>
+                  <p className="text-2xl font-bold">{getActiveLinksCount()}</p>
+                  <p className="text-gray-400 text-sm">Active Links</p>
                 </div>
               </div>
             </div>
@@ -210,15 +216,15 @@ const AdminPanel = () => {
             Users ({users.length})
           </button>
           <button
-            onClick={() => setActiveTab('codes')}
+            onClick={() => setActiveTab('invites')}
             className={`pb-3 px-2 font-medium transition-colors flex items-center gap-2 ${
-              activeTab === 'codes' 
+              activeTab === 'invites' 
                 ? 'text-white border-b-2 border-[#E50914]' 
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            <Key className="w-5 h-5" />
-            Invite Codes ({inviteCodes.length})
+            <LinkIcon className="w-5 h-5" />
+            Invite Links ({inviteCodes.length})
           </button>
         </div>
 
@@ -239,7 +245,6 @@ const AdminPanel = () => {
                     <tr>
                       <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">User</th>
                       <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">IP Address</th>
-                      <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">Invite Code</th>
                       <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">Last Login</th>
                       <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">Status</th>
                       <th className="px-4 py-3 text-left text-sm font-medium text-gray-400">Actions</th>
@@ -250,11 +255,11 @@ const AdminPanel = () => {
                       <tr key={u.id} className="hover:bg-[#222]">
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gray-700 flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#E50914] to-[#B20710] flex items-center justify-center">
                               {u.role === 'admin' ? (
-                                <Shield className="w-5 h-5 text-[#E50914]" />
+                                <Shield className="w-5 h-5 text-white" />
                               ) : (
-                                <span className="text-lg">{u.email[0].toUpperCase()}</span>
+                                <span className="text-lg font-bold text-white">{u.email[0].toUpperCase()}</span>
                               )}
                             </div>
                             <div>
@@ -275,11 +280,6 @@ const AdminPanel = () => {
                             <Globe className="w-4 h-4 text-gray-500" />
                             <span className="font-mono text-sm">{u.ip_address || 'Unknown'}</span>
                           </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span className="font-mono text-sm text-gray-400">
-                            {u.invite_code_used || '-'}
-                          </span>
                         </td>
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-2 text-gray-400 text-sm">
@@ -319,7 +319,7 @@ const AdminPanel = () => {
                               <button
                                 onClick={() => deleteUser(u.id)}
                                 className="p-2 text-red-400 hover:bg-red-500/20 rounded transition-colors"
-                                title="Delete User"
+                                title="Remove User"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -335,124 +335,134 @@ const AdminPanel = () => {
           </div>
         )}
 
-        {/* Invite Codes Tab */}
-        {activeTab === 'codes' && (
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-lg font-semibold">Manage Invite Codes</h2>
-              <button
-                onClick={() => setShowNewCodeModal(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-[#E50914] rounded hover:bg-[#F40612] transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                Generate Code
-              </button>
+        {/* Invite Links Tab */}
+        {activeTab === 'invites' && (
+          <div className="space-y-6">
+            {/* Create New Invite Link - Big Button */}
+            <div className="bg-gradient-to-r from-[#E50914]/20 to-[#B20710]/20 border border-[#E50914]/30 rounded-lg p-6">
+              <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-xl font-bold mb-1">Invite Someone</h3>
+                  <p className="text-gray-400 text-sm">Generate a one-time invite link. Just click and share!</p>
+                </div>
+                <button
+                  onClick={createInviteLink}
+                  disabled={creatingLink}
+                  className="flex items-center gap-2 px-6 py-3 bg-[#E50914] rounded-lg hover:bg-[#F40612] transition-colors font-semibold whitespace-nowrap disabled:opacity-50"
+                >
+                  {creatingLink ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin" />
+                      Creating...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-5 h-5" />
+                      Create Invite Link
+                    </>
+                  )}
+                </button>
+              </div>
+              
+              {/* Show success message when link is created and copied */}
+              {copiedLink && inviteCodes[0]?.code === copiedLink && (
+                <div className="mt-4 flex items-center gap-2 text-green-400 bg-green-500/10 px-4 py-2 rounded">
+                  <Check className="w-5 h-5" />
+                  <span>Link created and copied to clipboard! Share it with your friend.</span>
+                </div>
+              )}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {inviteCodes.map((code) => (
-                <div 
-                  key={code.id} 
-                  className={`bg-[#181818] rounded-lg border p-4 ${
-                    code.is_active ? 'border-gray-800' : 'border-red-900/50 opacity-60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-xl font-bold text-white">{code.code}</span>
-                    <span className={`px-2 py-1 rounded text-xs ${
-                      code.is_active ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'
-                    }`}>
-                      {code.is_active ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
-                  </div>
-                  
-                  <div className="space-y-2 text-sm text-gray-400 mb-4">
-                    <p>Uses: {code.used_count} / {code.max_uses}</p>
-                    <p>Expires: {code.expires_at ? formatDate(code.expires_at) : 'Never'}</p>
-                    {code.used_by.length > 0 && (
-                      <p className="text-xs">Used by: {code.used_by.join(', ')}</p>
-                    )}
-                  </div>
-                  
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => copyInviteLink(code.code)}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-700 rounded hover:bg-gray-600 transition-colors"
-                    >
-                      {copiedCode === code.code ? (
-                        <><Check className="w-4 h-4 text-green-400" /> Copied!</>
-                      ) : (
-                        <><Copy className="w-4 h-4" /> Copy Link</>
-                      )}
-                    </button>
-                    {code.is_active && (
-                      <button
-                        onClick={() => deactivateCode(code.id)}
-                        className="p-2 text-red-400 hover:bg-red-500/20 rounded transition-colors"
-                        title="Deactivate"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
+            {/* Existing Links */}
+            <div>
+              <h3 className="text-lg font-semibold mb-4">Your Invite Links</h3>
+              
+              {inviteCodes.length === 0 ? (
+                <div className="text-center py-12 text-gray-500">
+                  <LinkIcon className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                  <p>No invite links yet. Create one above!</p>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-3">
+                  {inviteCodes.map((code) => {
+                    const isUsed = code.used_count >= code.max_uses;
+                    const isExpired = code.expires_at && new Date(code.expires_at) < new Date();
+                    const isInactive = !code.is_active || isUsed || isExpired;
+                    
+                    return (
+                      <div 
+                        key={code.id} 
+                        className={`bg-[#181818] rounded-lg border p-4 flex items-center justify-between gap-4 ${
+                          isInactive ? 'border-gray-800 opacity-60' : 'border-gray-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-4 flex-1 min-w-0">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            isInactive ? 'bg-gray-700' : 'bg-[#E50914]/20'
+                          }`}>
+                            <LinkIcon className={`w-5 h-5 ${isInactive ? 'text-gray-500' : 'text-[#E50914]'}`} />
+                          </div>
+                          
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                isUsed ? 'bg-blue-500/20 text-blue-400' :
+                                isExpired ? 'bg-yellow-500/20 text-yellow-400' :
+                                !code.is_active ? 'bg-red-500/20 text-red-400' :
+                                'bg-green-500/20 text-green-400'
+                              }`}>
+                                {isUsed ? 'USED' : isExpired ? 'EXPIRED' : !code.is_active ? 'DISABLED' : 'ACTIVE'}
+                              </span>
+                              {code.used_by.length > 0 && (
+                                <span className="text-xs text-gray-500">
+                                  Used by: {code.used_by.join(', ')}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-500">
+                              Created {formatDate(code.created_at)} • Expires {formatDate(code.expires_at)}
+                            </p>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-2">
+                          {!isInactive && (
+                            <>
+                              <button
+                                onClick={() => copyInviteLink(code.code)}
+                                className="flex items-center gap-2 px-4 py-2 bg-gray-700 rounded hover:bg-gray-600 transition-colors text-sm"
+                              >
+                                {copiedLink === code.code ? (
+                                  <>
+                                    <Check className="w-4 h-4 text-green-400" />
+                                    Copied!
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-4 h-4" />
+                                    Copy Link
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                onClick={() => deactivateLink(code.id)}
+                                className="p-2 text-red-400 hover:bg-red-500/20 rounded transition-colors"
+                                title="Disable Link"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}
       </div>
-
-      {/* New Code Modal */}
-      {showNewCodeModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#181818] rounded-lg p-6 w-full max-w-md border border-gray-700">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold">Generate Invite Code</h3>
-              <button onClick={() => setShowNewCodeModal(false)} className="text-gray-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">Max Uses</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={newCodeMaxUses}
-                  onChange={(e) => setNewCodeMaxUses(parseInt(e.target.value) || 1)}
-                  className="w-full px-4 py-3 bg-[#333] rounded border border-transparent focus:border-white focus:outline-none"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">Expires in (days)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="365"
-                  value={newCodeExpiry}
-                  onChange={(e) => setNewCodeExpiry(parseInt(e.target.value) || 7)}
-                  className="w-full px-4 py-3 bg-[#333] rounded border border-transparent focus:border-white focus:outline-none"
-                />
-              </div>
-              
-              <button
-                onClick={createInviteCode}
-                disabled={creatingCode}
-                className="w-full py-3 bg-[#E50914] rounded font-semibold hover:bg-[#F40612] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {creatingCode ? (
-                  <><RefreshCw className="w-5 h-5 animate-spin" /> Generating...</>
-                ) : (
-                  <><Key className="w-5 h-5" /> Generate Code</>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
