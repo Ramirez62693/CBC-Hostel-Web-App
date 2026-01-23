@@ -23,6 +23,14 @@ const AdminPanel = () => {
   const [copiedLink, setCopiedLink] = useState(null);
   const [creatingLink, setCreatingLink] = useState(false);
 
+  // Force dark background
+  useEffect(() => {
+    document.body.style.backgroundColor = '#141414';
+    return () => {
+      document.body.style.backgroundColor = '';
+    };
+  }, []);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
