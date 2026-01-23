@@ -256,7 +256,11 @@ async def deactivate_invite_code(
 @router.get("/admin/users", response_model=List[UserAdminView])
 async def list_users(admin: User = Depends(require_admin)):
     """List all users (Admin only)"""
-    users = await db.users.find().sort("created_at", -1).to_list(1000)
+    # Use projection to exclude sensitive data
+    projection = {
+        "hashed_password": 0
+    }
+    users = await db.users.find({}, projection).sort("created_at", -1).to_list(1000)
     return [UserAdminView(**user) for user in users]
 
 @router.patch("/admin/users/{user_id}/status", response_model=MessageResponse)
