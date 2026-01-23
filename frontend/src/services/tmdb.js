@@ -171,6 +171,30 @@ export const tmdbService = {
     const data = await fetchWithRetry(`${TMDB_BASE_URL}/trending/tv/week?api_key=${currentKey}`);
     return filterByYear(data.results || []);
   },
+
+  // Mexican Telenovelas
+  getMexicanTelenovelas: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv?with_origin_country=MX&with_genres=10766&sort_by=popularity.desc&first_air_date.gte=${MIN_DATE}&api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  // Popular Mexican TV Shows
+  getMexicanTV: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv?with_origin_country=MX&sort_by=popularity.desc&first_air_date.gte=${MIN_DATE}&vote_count.gte=10&api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  // Spanish Language Content (Latin America)
+  getLatinContent: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv?with_original_language=es&sort_by=popularity.desc&first_air_date.gte=${MIN_DATE}&vote_count.gte=20&api_key=${currentKey}`);
+    return data.results || [];
+  },
+
+  // Mexican Movies
+  getMexicanMovies: async () => {
+    const data = await fetchWithRetry(`${TMDB_BASE_URL}/discover/movie?with_origin_country=MX&sort_by=popularity.desc&primary_release_date.gte=${MIN_DATE}&vote_count.gte=10&api_key=${currentKey}`);
+    return data.results || [];
+  },
 };
 
 export default tmdbService;
