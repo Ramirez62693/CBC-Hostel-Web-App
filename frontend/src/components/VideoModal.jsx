@@ -1,36 +1,21 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Volume1, Check, ExternalLink, Loader2, Tv, Star, Users, TrendingUp } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Play, Plus, ThumbsUp, Check, Loader2, Tv, Star, Users, TrendingUp } from 'lucide-react';
 import { tmdbService } from '../services/tmdb';
 import { GENRES } from '../data/mock';
 
-const VideoModal = ({ content, onClose, autoPlay = true }) => {
+const VideoModal = ({ content, onClose, autoPlay = true, onSimilarClick }) => {
   const [details, setDetails] = useState(null);
   const [trailerKey, setTrailerKey] = useState(null);
-  const [volume, setVolume] = useState(50);
-  const [isMuted, setIsMuted] = useState(false);
   const [isInList, setIsInList] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
   const [similarContent, setSimilarContent] = useState([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [watchProviders, setWatchProviders] = useState(null);
-  const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [useYouTubeSearch, setUseYouTubeSearch] = useState(false);
-  const playerRef = useRef(null);
-  const iframeRef = useRef(null);
 
   const title = content.title || content.name || content.original_title || content.original_name;
   const type = content.media_type === 'tv' || content.first_air_date ? 'tv' : 'movie';
-
-  // Load YouTube IFrame API
-  useEffect(() => {
-    if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = 'https://www.youtube.com/iframe_api';
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-    }
-  }, []);
 
   useEffect(() => {
     const fetchDetails = async () => {
@@ -43,7 +28,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         setDetails(data);
         setSimilarContent(data.similar?.results?.slice(0, 12) || []);
 
-        // Find trailer - try all video types
+        // Find trailer
         const videos = data.videos?.results || [];
         const trailer = videos.find(v => v.type === 'Trailer' && v.site === 'YouTube')
           || videos.find(v => v.type === 'Teaser' && v.site === 'YouTube')
@@ -53,14 +38,12 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         
         if (trailer) {
           setTrailerKey(trailer.key);
-          if (autoPlay) {
-            setIsPlaying(true);
-          }
         } else {
           setUseYouTubeSearch(true);
-          if (autoPlay) {
-            setIsPlaying(true);
-          }
+        }
+        
+        if (autoPlay) {
+          setIsPlaying(true);
         }
 
         // Fetch watch providers
@@ -80,23 +63,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     fetchDetails();
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = 'auto'; };
-  }, [content, autoPlay, type]);
-
-  // Handle volume change
-  const handleVolumeChange = (newVolume) => {
-    setVolume(newVolume);
-    setIsMuted(newVolume === 0);
-  };
-
-  const toggleMute = () => {
-    setIsMuted(!isMuted);
-  };
-
-  const getVolumeIcon = () => {
-    if (isMuted || volume === 0) return <VolumeX className="w-5 h-5 text-white" />;
-    if (volume < 50) return <Volume1 className="w-5 h-5 text-white" />;
-    return <Volume2 className="w-5 h-5 text-white" />;
-  };
+  }, [content.id, autoPlay, type]);
 
   // Get rating color based on score
   const getRatingColor = (rating) => {
@@ -123,6 +90,19 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     return count.toString();
   };
 
+  // Handle similar content click
+  const handleSimilarClick = (item) => {
+    // Add media type based on current content type
+    const itemWithType = {
+      ...item,
+      media_type: type
+    };
+    
+    if (onSimilarClick) {
+      onSimilarClick(itemWithType);
+    }
+  };
+
   const backdropUrl = tmdbService.getImageUrl(content.backdrop_path, 'original');
   const posterUrl = tmdbService.getImageUrl(content.poster_path, 'w500');
   const rating = details?.vote_average || content.vote_average || 0;
@@ -133,7 +113,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const genres = details?.genres?.map(g => g.name) || content.genre_ids?.map(id => GENRES[id]).filter(Boolean);
   const recommendation = getRecommendation(rating);
 
-  // YouTube search query for embedding
+  // YouTube search query
   const youtubeSearchQuery = encodeURIComponent(`${title} ${year} official trailer`);
   
   // Get watch providers
@@ -143,33 +123,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   };
 
   const providers = getProviders();
-
-  // Render video player
-  const renderVideoPlayer = () => {
-    if (trailerKey) {
-      return (
-        <iframe
-          ref={iframeRef}
-          src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`}
-          className="w-full h-full"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-          title={title}
-        />
-      );
-    } else if (useYouTubeSearch) {
-      return (
-        <iframe
-          src={`https://www.youtube.com/embed?listType=search&list=${youtubeSearchQuery}`}
-          className="w-full h-full"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-          title={`${title} trailer search`}
-        />
-      );
-    }
-    return null;
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/90 py-4 md:py-8" onClick={onClose}>
@@ -192,7 +145,24 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
               <Loader2 className="w-12 h-12 text-[#E50914] animate-spin" />
             </div>
           ) : isPlaying ? (
-            renderVideoPlayer()
+            // YouTube player with native controls only
+            trailerKey ? (
+              <iframe
+                src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&controls=1&rel=0&modestbranding=1&playsinline=1`}
+                className="w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                title={title}
+              />
+            ) : (
+              <iframe
+                src={`https://www.youtube.com/embed?listType=search&list=${youtubeSearchQuery}`}
+                className="w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                title={`${title} trailer`}
+              />
+            )
           ) : (
             <div className="relative w-full h-full">
               <img 
@@ -208,37 +178,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                   <Play className="w-8 h-8 md:w-10 md:h-10 text-black fill-black ml-1" />
                 </button>
                 <p className="text-white text-sm">Ver trailer</p>
-              </div>
-            </div>
-          )}
-          
-          {/* Volume Control */}
-          {isPlaying && (
-            <div 
-              className="absolute bottom-4 left-4 flex items-center gap-2"
-              onMouseEnter={() => setShowVolumeSlider(true)}
-              onMouseLeave={() => setShowVolumeSlider(false)}
-            >
-              <button 
-                onClick={toggleMute}
-                className="w-10 h-10 rounded-full border-2 border-white/70 flex items-center justify-center hover:border-white transition-colors bg-black/60"
-              >
-                {getVolumeIcon()}
-              </button>
-              
-              <div className={`flex items-center gap-2 bg-black/80 rounded-full px-3 py-2 transition-all duration-300 ${showVolumeSlider ? 'opacity-100 w-36' : 'opacity-0 w-0 overflow-hidden'}`}>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={isMuted ? 0 : volume}
-                  onChange={(e) => handleVolumeChange(parseInt(e.target.value))}
-                  className="w-full h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-[#E50914]"
-                  style={{
-                    background: `linear-gradient(to right, #E50914 0%, #E50914 ${isMuted ? 0 : volume}%, #4B5563 ${isMuted ? 0 : volume}%, #4B5563 100%)`
-                  }}
-                />
-                <span className="text-white text-xs w-8 text-right">{isMuted ? 0 : volume}%</span>
               </div>
             </div>
           )}
@@ -275,7 +214,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
           </div>
         </div>
 
-        {/* Rating & Info Section - NEW DESIGN */}
+        {/* Rating & Info Section */}
         <div className="px-4 md:px-6 pb-4">
           <div className="bg-[#222] rounded-lg p-4">
             {/* Recommendation Badge */}
@@ -300,7 +239,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                   </span>
                   <span className="text-gray-500 text-sm">/10</span>
                 </div>
-                <p className="text-gray-400 text-xs">Rating de usuarios</p>
+                <p className="text-gray-400 text-xs">Rating</p>
               </div>
 
               {/* Vote Count */}
@@ -311,7 +250,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                     {formatVotes(voteCount)}
                   </span>
                 </div>
-                <p className="text-gray-400 text-xs">Personas la vieron</p>
+                <p className="text-gray-400 text-xs">Votos</p>
               </div>
 
               {/* Popularity */}
@@ -319,10 +258,10 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 <div className="flex items-center justify-center gap-1 mb-1">
                   <TrendingUp className="w-5 h-5 text-green-400" />
                   <span className="text-2xl font-bold text-white">
-                    #{Math.round(popularity / 100) || 1}
+                    #{Math.max(1, Math.round(1000 / (popularity || 1)))}
                   </span>
                 </div>
-                <p className="text-gray-400 text-xs">Popularidad</p>
+                <p className="text-gray-400 text-xs">Ranking</p>
               </div>
             </div>
 
@@ -449,13 +388,17 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
           </div>
         )}
 
-        {/* Similar Content */}
+        {/* Similar Content - CLICKABLE */}
         {similarContent.length > 0 && (
           <div className="px-4 md:px-6 pb-6 md:pb-8">
             <h3 className="text-lg md:text-xl font-semibold text-white mb-4">Más Como Esta</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
               {similarContent.slice(0, 8).map((item) => (
-                <div key={item.id} className="relative group cursor-pointer">
+                <div 
+                  key={item.id} 
+                  className="relative group cursor-pointer"
+                  onClick={() => handleSimilarClick(item)}
+                >
                   <div className="aspect-video rounded overflow-hidden">
                     <img
                       src={tmdbService.getImageUrl(item.backdrop_path || item.poster_path, 'w500')}
@@ -463,10 +406,16 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   </div>
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                    <Play className="w-8 h-8 md:w-10 md:h-10 text-white" />
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 rounded">
+                    <div className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center">
+                      <Play className="w-6 h-6 text-black fill-black ml-0.5" />
+                    </div>
                   </div>
                   <p className="text-xs md:text-sm text-gray-300 mt-2 line-clamp-1">{item.title || item.name}</p>
+                  <div className="flex items-center gap-1 mt-1">
+                    <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />
+                    <span className="text-xs text-gray-400">{(item.vote_average || 0).toFixed(1)}</span>
+                  </div>
                 </div>
               ))}
             </div>
