@@ -197,6 +197,7 @@ const MainApp = () => {
     <div className="bg-[#141414] text-white">
       <Navbar 
         onSearch={handleSearch}
+        onItemClick={handleItemClick}
         isAdmin={isAdmin}
         onLogout={logout}
       />
