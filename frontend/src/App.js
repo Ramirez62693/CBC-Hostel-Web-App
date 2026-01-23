@@ -12,6 +12,7 @@ import { tmdbService } from './services/tmdb';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthPage from './pages/AuthPage';
 import AdminPanel from './pages/AdminPanel';
+import WhatToWatchPage from './pages/WhatToWatchPage';
 import { Loader2 } from 'lucide-react';
 
 // Protected Route Component
