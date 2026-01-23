@@ -6,7 +6,7 @@ import { GENRES } from '../data/mock';
 const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const [details, setDetails] = useState(null);
   const [trailerKey, setTrailerKey] = useState(null);
-  const [volume, setVolume] = useState(50); // Default 50%
+  const [volume, setVolume] = useState(50);
   const [isMuted, setIsMuted] = useState(false);
   const [isInList, setIsInList] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
@@ -15,6 +15,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const [loading, setLoading] = useState(true);
   const [watchProviders, setWatchProviders] = useState(null);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
+  const [useYouTubeSearch, setUseYouTubeSearch] = useState(false);
   const playerRef = useRef(null);
   const iframeRef = useRef(null);
 
@@ -42,15 +43,22 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         setDetails(data);
         setSimilarContent(data.similar?.results?.slice(0, 12) || []);
 
-        // Find trailer
+        // Find trailer - try all video types
         const videos = data.videos?.results || [];
         const trailer = videos.find(v => v.type === 'Trailer' && v.site === 'YouTube')
           || videos.find(v => v.type === 'Teaser' && v.site === 'YouTube')
           || videos.find(v => v.type === 'Clip' && v.site === 'YouTube')
+          || videos.find(v => v.type === 'Featurette' && v.site === 'YouTube')
           || videos.find(v => v.site === 'YouTube');
         
         if (trailer) {
           setTrailerKey(trailer.key);
+          if (autoPlay) {
+            setIsPlaying(true);
+          }
+        } else {
+          // No TMDB trailer - use YouTube search
+          setUseYouTubeSearch(true);
           if (autoPlay) {
             setIsPlaying(true);
           }
@@ -61,6 +69,10 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
         setWatchProviders(providers);
       } catch (error) {
         console.error('Error fetching details:', error);
+        setUseYouTubeSearch(true);
+        if (autoPlay) {
+          setIsPlaying(true);
+        }
       } finally {
         setLoading(false);
       }
@@ -71,30 +83,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     return () => { document.body.style.overflow = 'auto'; };
   }, [content, autoPlay, type]);
 
-  // Initialize YouTube player when playing
-  useEffect(() => {
-    if (isPlaying && trailerKey && window.YT && window.YT.Player) {
-      // Small delay to ensure iframe is rendered
-      const timer = setTimeout(() => {
-        try {
-          playerRef.current = new window.YT.Player(iframeRef.current, {
-            events: {
-              onReady: (event) => {
-                event.target.setVolume(volume);
-                if (isMuted) {
-                  event.target.mute();
-                }
-              }
-            }
-          });
-        } catch (e) {
-          console.log('YouTube player init:', e);
-        }
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [isPlaying, trailerKey, volume, isMuted]);
-
   // Handle volume change
   const handleVolumeChange = (newVolume) => {
     setVolume(newVolume);
@@ -103,39 +91,11 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     } else {
       setIsMuted(false);
     }
-    
-    // Try to update YouTube player volume
-    try {
-      if (playerRef.current && playerRef.current.setVolume) {
-        playerRef.current.setVolume(newVolume);
-        if (newVolume === 0) {
-          playerRef.current.mute();
-        } else {
-          playerRef.current.unMute();
-        }
-      }
-    } catch (e) {
-      console.log('Volume control:', e);
-    }
   };
 
   // Toggle mute
   const toggleMute = () => {
-    const newMuted = !isMuted;
-    setIsMuted(newMuted);
-    
-    try {
-      if (playerRef.current) {
-        if (newMuted) {
-          playerRef.current.mute();
-        } else {
-          playerRef.current.unMute();
-          playerRef.current.setVolume(volume || 50);
-        }
-      }
-    } catch (e) {
-      console.log('Mute toggle:', e);
-    }
+    setIsMuted(!isMuted);
   };
 
   const getVolumeIcon = () => {
@@ -151,16 +111,45 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const runtime = details?.runtime || details?.episode_run_time?.[0];
   const genres = details?.genres?.map(g => g.name) || content.genre_ids?.map(id => GENRES[id]).filter(Boolean);
 
-  // YouTube search URL as fallback
-  const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(title + ' trailer')}`;
-
+  // YouTube search query for embedding
+  const youtubeSearchQuery = encodeURIComponent(`${title} ${year} official trailer`);
+  
   // Get watch providers for US (or first available region)
   const getProviders = () => {
     if (!watchProviders) return null;
-    return watchProviders.US || watchProviders.GB || watchProviders.CA || Object.values(watchProviders)[0];
+    return watchProviders.US || watchProviders.GB || watchProviders.CA || watchProviders.MX || Object.values(watchProviders)[0];
   };
 
   const providers = getProviders();
+
+  // Render video player
+  const renderVideoPlayer = () => {
+    if (trailerKey) {
+      // TMDB trailer found - use direct embed
+      return (
+        <iframe
+          ref={iframeRef}
+          src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`}
+          className="w-full h-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          title={title}
+        />
+      );
+    } else if (useYouTubeSearch) {
+      // No TMDB trailer - use YouTube search embed
+      return (
+        <iframe
+          src={`https://www.youtube.com/embed?listType=search&list=${youtubeSearchQuery}`}
+          className="w-full h-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          title={`${title} trailer search`}
+        />
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/90 py-4 md:py-8" onClick={onClose}>
@@ -182,16 +171,8 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             <div className="absolute inset-0 flex items-center justify-center bg-black">
               <Loader2 className="w-12 h-12 text-[#E50914] animate-spin" />
             </div>
-          ) : trailerKey && isPlaying ? (
-            <iframe
-              ref={iframeRef}
-              id={`youtube-player-${trailerKey}`}
-              src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${window.location.origin}`}
-              className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-              title={title}
-            />
+          ) : isPlaying ? (
+            renderVideoPlayer()
           ) : (
             <div className="relative w-full h-full">
               <img 
@@ -200,34 +181,19 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 className="w-full h-full object-cover" 
               />
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50">
-                {trailerKey ? (
-                  <button
-                    onClick={() => setIsPlaying(true)}
-                    className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-white/90 hover:bg-white flex items-center justify-center transition-all hover:scale-110 mb-4"
-                  >
-                    <Play className="w-8 h-8 md:w-10 md:h-10 text-black fill-black ml-1" />
-                  </button>
-                ) : (
-                  <div className="text-center px-4">
-                    <p className="text-white text-lg md:text-xl mb-2">No trailer in database</p>
-                    <a
-                      href={youtubeSearchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-[#E50914] text-white rounded-lg hover:bg-[#F40612] transition-colors"
-                    >
-                      <Play className="w-5 h-5 fill-white" />
-                      Watch on YouTube
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </div>
-                )}
+                <button
+                  onClick={() => setIsPlaying(true)}
+                  className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-white/90 hover:bg-white flex items-center justify-center transition-all hover:scale-110 mb-4"
+                >
+                  <Play className="w-8 h-8 md:w-10 md:h-10 text-black fill-black ml-1" />
+                </button>
+                <p className="text-white text-sm">Click to play trailer</p>
               </div>
             </div>
           )}
           
           {/* Volume Control - only when playing */}
-          {isPlaying && trailerKey && (
+          {isPlaying && (
             <div 
               className="absolute bottom-4 left-4 flex items-center gap-2"
               onMouseEnter={() => setShowVolumeSlider(true)}
@@ -264,7 +230,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
           <h1 className="text-xl md:text-3xl font-bold text-white mb-4">{title}</h1>
           
           <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-4">
-            {trailerKey && !isPlaying && (
+            {!isPlaying && (
               <button 
                 onClick={() => setIsPlaying(true)}
                 className="flex items-center gap-2 px-4 md:px-6 py-2 bg-white text-black font-semibold rounded hover:bg-white/80 transition-colors text-sm md:text-base"
@@ -272,19 +238,6 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
                 <Play className="w-5 h-5 fill-black" />
                 Play Trailer
               </button>
-            )}
-            
-            {!trailerKey && (
-              <a
-                href={youtubeSearchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 md:px-6 py-2 bg-[#E50914] text-white font-semibold rounded hover:bg-[#F40612] transition-colors text-sm md:text-base"
-              >
-                <Play className="w-5 h-5 fill-white" />
-                Find on YouTube
-                <ExternalLink className="w-4 h-4" />
-              </a>
             )}
             
             <button 
@@ -428,7 +381,7 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
               )}
 
               <p className="text-gray-500 text-xs mt-3">
-                Powered by JustWatch • Click to view on streaming service
+                Powered by JustWatch
               </p>
             </div>
           </div>
