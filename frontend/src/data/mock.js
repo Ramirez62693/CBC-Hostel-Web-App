@@ -50,7 +50,6 @@ export const NAV_ITEMS = [
   { id: 2, label: 'TV Shows', path: '/tv-shows' },
   { id: 3, label: 'Movies', path: '/movies' },
   { id: 4, label: 'What to Watch', path: '/what-to-watch' },
-  { id: 5, label: 'My List', path: '/my-list' },
 ];
 
 // Profile data - using simple colored avatars
