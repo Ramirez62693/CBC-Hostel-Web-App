@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Check, ExternalLink, Loader2, Tv } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { X, Play, Plus, ThumbsUp, Volume2, VolumeX, Volume1, Check, ExternalLink, Loader2, Tv } from 'lucide-react';
 import { tmdbService } from '../services/tmdb';
 import { GENRES } from '../data/mock';
 
 const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const [details, setDetails] = useState(null);
   const [trailerKey, setTrailerKey] = useState(null);
+  const [volume, setVolume] = useState(50); // Default 50%
   const [isMuted, setIsMuted] = useState(false);
   const [isInList, setIsInList] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
@@ -13,9 +14,22 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [watchProviders, setWatchProviders] = useState(null);
+  const [showVolumeSlider, setShowVolumeSlider] = useState(false);
+  const playerRef = useRef(null);
+  const iframeRef = useRef(null);
 
   const title = content.title || content.name || content.original_title || content.original_name;
   const type = content.media_type === 'tv' || content.first_air_date ? 'tv' : 'movie';
+
+  // Load YouTube IFrame API
+  useEffect(() => {
+    if (!window.YT) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      const firstScriptTag = document.getElementsByTagName('script')[0];
+      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+  }, []);
 
   useEffect(() => {
     const fetchDetails = async () => {
@@ -57,6 +71,79 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
     return () => { document.body.style.overflow = 'auto'; };
   }, [content, autoPlay, type]);
 
+  // Initialize YouTube player when playing
+  useEffect(() => {
+    if (isPlaying && trailerKey && window.YT && window.YT.Player) {
+      // Small delay to ensure iframe is rendered
+      const timer = setTimeout(() => {
+        try {
+          playerRef.current = new window.YT.Player(iframeRef.current, {
+            events: {
+              onReady: (event) => {
+                event.target.setVolume(volume);
+                if (isMuted) {
+                  event.target.mute();
+                }
+              }
+            }
+          });
+        } catch (e) {
+          console.log('YouTube player init:', e);
+        }
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [isPlaying, trailerKey, volume, isMuted]);
+
+  // Handle volume change
+  const handleVolumeChange = (newVolume) => {
+    setVolume(newVolume);
+    if (newVolume === 0) {
+      setIsMuted(true);
+    } else {
+      setIsMuted(false);
+    }
+    
+    // Try to update YouTube player volume
+    try {
+      if (playerRef.current && playerRef.current.setVolume) {
+        playerRef.current.setVolume(newVolume);
+        if (newVolume === 0) {
+          playerRef.current.mute();
+        } else {
+          playerRef.current.unMute();
+        }
+      }
+    } catch (e) {
+      console.log('Volume control:', e);
+    }
+  };
+
+  // Toggle mute
+  const toggleMute = () => {
+    const newMuted = !isMuted;
+    setIsMuted(newMuted);
+    
+    try {
+      if (playerRef.current) {
+        if (newMuted) {
+          playerRef.current.mute();
+        } else {
+          playerRef.current.unMute();
+          playerRef.current.setVolume(volume || 50);
+        }
+      }
+    } catch (e) {
+      console.log('Mute toggle:', e);
+    }
+  };
+
+  const getVolumeIcon = () => {
+    if (isMuted || volume === 0) return <VolumeX className="w-5 h-5 text-white" />;
+    if (volume < 50) return <Volume1 className="w-5 h-5 text-white" />;
+    return <Volume2 className="w-5 h-5 text-white" />;
+  };
+
   const backdropUrl = tmdbService.getImageUrl(content.backdrop_path, 'original');
   const posterUrl = tmdbService.getImageUrl(content.poster_path, 'w500');
   const rating = Math.round((content.vote_average || 0) * 10);
@@ -97,7 +184,9 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             </div>
           ) : trailerKey && isPlaying ? (
             <iframe
-              src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`}
+              ref={iframeRef}
+              id={`youtube-player-${trailerKey}`}
+              src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${window.location.origin}`}
               className="w-full h-full"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
@@ -137,17 +226,35 @@ const VideoModal = ({ content, onClose, autoPlay = true }) => {
             </div>
           )}
           
+          {/* Volume Control - only when playing */}
           {isPlaying && trailerKey && (
-            <div className="absolute bottom-4 left-4 flex items-center gap-3">
+            <div 
+              className="absolute bottom-4 left-4 flex items-center gap-2"
+              onMouseEnter={() => setShowVolumeSlider(true)}
+              onMouseLeave={() => setShowVolumeSlider(false)}
+            >
               <button 
-                onClick={() => setIsMuted(!isMuted)}
+                onClick={toggleMute}
                 className="w-10 h-10 rounded-full border-2 border-white/70 flex items-center justify-center hover:border-white transition-colors bg-black/60"
               >
-                {isMuted ? <VolumeX className="w-5 h-5 text-white" /> : <Volume2 className="w-5 h-5 text-white" />}
+                {getVolumeIcon()}
               </button>
-              <span className="text-white text-sm bg-black/60 px-2 py-1 rounded">
-                {isMuted ? 'Tap to unmute' : 'Sound on'}
-              </span>
+              
+              {/* Volume Slider */}
+              <div className={`flex items-center gap-2 bg-black/80 rounded-full px-3 py-2 transition-all duration-300 ${showVolumeSlider ? 'opacity-100 w-36' : 'opacity-0 w-0 overflow-hidden'}`}>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={isMuted ? 0 : volume}
+                  onChange={(e) => handleVolumeChange(parseInt(e.target.value))}
+                  className="w-full h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-[#E50914]"
+                  style={{
+                    background: `linear-gradient(to right, #E50914 0%, #E50914 ${isMuted ? 0 : volume}%, #4B5563 ${isMuted ? 0 : volume}%, #4B5563 100%)`
+                  }}
+                />
+                <span className="text-white text-xs w-8 text-right">{isMuted ? 0 : volume}%</span>
+              </div>
             </div>
           )}
         </div>
