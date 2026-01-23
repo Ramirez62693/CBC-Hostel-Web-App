@@ -49,9 +49,8 @@ export const NAV_ITEMS = [
   { id: 1, label: 'Home', path: '/' },
   { id: 2, label: 'TV Shows', path: '/tv-shows' },
   { id: 3, label: 'Movies', path: '/movies' },
-  { id: 4, label: 'New & Popular', path: '/new-popular' },
+  { id: 4, label: 'What to Watch', path: '/what-to-watch' },
   { id: 5, label: 'My List', path: '/my-list' },
-  { id: 6, label: 'Browse by Languages', path: '/browse' },
 ];
 
 // Profile data - using simple colored avatars
