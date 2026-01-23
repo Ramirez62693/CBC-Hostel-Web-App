@@ -1,22 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, CheckCircle } from 'lucide-react';
 
 const AuthPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { login, register, validateInviteCode, isAuthenticated } = useAuth();
   
-  const [isLogin, setIsLogin] = useState(true);
+  // Check if there's an invite code in URL
+  const inviteCodeFromUrl = searchParams.get('code');
+  const hasInviteCode = !!inviteCodeFromUrl;
+  
+  const [isLogin, setIsLogin] = useState(!hasInviteCode); // Show register if invite code present
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [inviteCode, setInviteCode] = useState(searchParams.get('code') || '');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [codeValid, setCodeValid] = useState(null);
+  const [validatingCode, setValidatingCode] = useState(hasInviteCode);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -25,32 +29,27 @@ const AuthPage = () => {
     }
   }, [isAuthenticated, navigate]);
 
-  // If invite code in URL, switch to register mode
+  // Validate invite code from URL automatically
   useEffect(() => {
-    if (searchParams.get('code')) {
-      setIsLogin(false);
-      validateCode(searchParams.get('code'));
-    }
-  }, [searchParams]);
-
-  const validateCode = async (code) => {
-    if (!code) {
-      setCodeValid(null);
-      return;
-    }
-    try {
-      const result = await validateInviteCode(code);
-      setCodeValid(result.valid);
-      if (!result.valid) {
-        setError(result.message);
-      } else {
-        setError('');
+    const validateCodeFromUrl = async () => {
+      if (inviteCodeFromUrl) {
+        setValidatingCode(true);
+        try {
+          const result = await validateInviteCode(inviteCodeFromUrl);
+          setCodeValid(result.valid);
+          if (!result.valid) {
+            setError(result.message || 'This invite link is invalid or expired');
+          }
+        } catch (err) {
+          setCodeValid(false);
+          setError('This invite link is invalid or expired');
+        } finally {
+          setValidatingCode(false);
+        }
       }
-    } catch (err) {
-      setCodeValid(false);
-      setError('Invalid invite code');
-    }
-  };
+    };
+    validateCodeFromUrl();
+  }, [inviteCodeFromUrl, validateInviteCode]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -61,12 +60,12 @@ const AuthPage = () => {
       if (isLogin) {
         await login(email, password);
       } else {
-        if (!inviteCode) {
-          setError('Invite code is required');
+        if (!inviteCodeFromUrl) {
+          setError('You need an invite link to register');
           setLoading(false);
           return;
         }
-        await register(email, password, name, inviteCode);
+        await register(email, password, name, inviteCodeFromUrl);
       }
       navigate('/');
     } catch (err) {
@@ -76,6 +75,18 @@ const AuthPage = () => {
       setLoading(false);
     }
   };
+
+  // Show loading while validating invite code
+  if (validatingCode) {
+    return (
+      <div className="min-h-screen bg-[#141414] flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 text-[#E50914] animate-spin mx-auto mb-4" />
+          <p className="text-white">Validating invite link...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#141414] flex items-center justify-center px-4 relative">
@@ -100,8 +111,16 @@ const AuthPage = () => {
 
       {/* Form Container */}
       <div className="relative z-10 w-full max-w-md bg-black/75 rounded-lg p-8 md:p-12">
+        {/* Show invite badge when registering with invite link */}
+        {hasInviteCode && !isLogin && codeValid && (
+          <div className="flex items-center gap-2 bg-green-500/20 text-green-400 px-4 py-3 rounded mb-6">
+            <CheckCircle className="w-5 h-5" />
+            <span className="text-sm">You've been invited! Create your account below.</span>
+          </div>
+        )}
+
         <h1 className="text-3xl font-bold text-white mb-8">
-          {isLogin ? 'Sign In' : 'Sign Up'}
+          {isLogin ? 'Sign In' : 'Create Account'}
         </h1>
 
         {error && (
@@ -110,95 +129,85 @@ const AuthPage = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Invite Code (only for register) */}
-          {!isLogin && (
-            <div>
-              <input
-                type="text"
-                placeholder="Invite Code"
-                value={inviteCode}
-                onChange={(e) => {
-                  setInviteCode(e.target.value.toUpperCase());
-                  validateCode(e.target.value);
-                }}
-                className={`w-full px-4 py-4 bg-[#333] text-white rounded border ${
-                  codeValid === true ? 'border-green-500' : 
-                  codeValid === false ? 'border-red-500' : 'border-transparent'
-                } focus:outline-none focus:border-white transition-colors`}
-                required
-              />
-              {codeValid === true && (
-                <p className="text-green-500 text-xs mt-1">✓ Valid invite code</p>
-              )}
-            </div>
-          )}
-
-          {/* Name (only for register) */}
-          {!isLogin && (
-            <input
-              type="text"
-              placeholder="Name (optional)"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors"
-            />
-          )}
-
-          {/* Email */}
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors"
-            required
-          />
-
-          {/* Password */}
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors pr-12"
-              required
-              minLength={6}
-            />
+        {/* Invalid invite link message */}
+        {hasInviteCode && codeValid === false && (
+          <div className="text-center py-8">
+            <p className="text-gray-400 mb-4">This invite link is no longer valid.</p>
             <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+              onClick={() => setIsLogin(true)}
+              className="text-white hover:underline"
             >
-              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              Sign in instead
             </button>
           </div>
+        )}
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading || (!isLogin && codeValid === false)}
-            className="w-full py-3 bg-[#E50914] text-white font-semibold rounded hover:bg-[#F40612] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {loading && <Loader2 className="w-5 h-5 animate-spin" />}
-            {isLogin ? 'Sign In' : 'Sign Up'}
-          </button>
-        </form>
+        {/* Show form only if login OR valid invite code */}
+        {(isLogin || (hasInviteCode && codeValid)) && (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Name (only for register) */}
+            {!isLogin && (
+              <input
+                type="text"
+                placeholder="Your Name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors"
+              />
+            )}
+
+            {/* Email */}
+            <input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors"
+              required
+            />
+
+            {/* Password */}
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-4 py-4 bg-[#333] text-white rounded border border-transparent focus:outline-none focus:border-white transition-colors pr-12"
+                required
+                minLength={6}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-[#E50914] text-white font-semibold rounded hover:bg-[#F40612] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {loading && <Loader2 className="w-5 h-5 animate-spin" />}
+              {isLogin ? 'Sign In' : 'Create Account'}
+            </button>
+          </form>
+        )}
 
         {/* Toggle Login/Register */}
         <div className="mt-8 text-gray-500">
           {isLogin ? (
             <p>
-              New to Netflix Clone?{' '}
-              <button
-                onClick={() => setIsLogin(false)}
-                className="text-white hover:underline"
-              >
-                Sign up now
-              </button>
+              Have an invite link?{' '}
+              <span className="text-gray-400">
+                Click it to create your account
+              </span>
             </p>
-          ) : (
+          ) : hasInviteCode && codeValid ? (
             <p>
               Already have an account?{' '}
               <button
@@ -208,15 +217,8 @@ const AuthPage = () => {
                 Sign in
               </button>
             </p>
-          )}
+          ) : null}
         </div>
-
-        {/* Help text for registration */}
-        {!isLogin && (
-          <p className="mt-4 text-gray-500 text-sm">
-            You need an invite code to register. Contact the admin to get one.
-          </p>
-        )}
       </div>
     </div>
   );
