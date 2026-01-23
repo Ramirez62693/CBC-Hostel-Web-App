@@ -26,9 +26,9 @@ db = client[os.environ.get('DB_NAME', 'netflix_clone')]
 # Security
 security = HTTPBearer(auto_error=False)
 
-# Admin credentials (first admin setup)
-ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "ramirez62693@gmail.com")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "@Tijuana664")
+# Admin credentials from environment
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
 
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> Optional[User]:
     if not credentials:
