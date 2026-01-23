@@ -66,6 +66,10 @@ async def require_admin(credentials: HTTPAuthorizationCredentials = Depends(secu
 
 # Initialize admin on startup
 async def init_admin():
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD:
+        logger.warning("ADMIN_EMAIL or ADMIN_PASSWORD not set in environment")
+        return
+    
     admin = await db.users.find_one({"email": ADMIN_EMAIL})
     if not admin:
         admin_user = User(
