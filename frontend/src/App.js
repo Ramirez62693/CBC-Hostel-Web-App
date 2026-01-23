@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import "./App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Navbar from './components/Navbar';
 import HeroBanner from './components/HeroBanner';
 import ContentRow from './components/ContentRow';
@@ -8,10 +8,55 @@ import TopTenRow from './components/TopTenRow';
 import VideoModal from './components/VideoModal';
 import Footer from './components/Footer';
 import SearchResults from './components/SearchResults';
-import ProfileSelector from './components/ProfileSelector';
 import { tmdbService } from './services/tmdb';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import AuthPage from './pages/AuthPage';
+import AdminPanel from './pages/AdminPanel';
+import { Loader2 } from 'lucide-react';
 
-const HomePage = ({ onSearch, onItemClick, onPlayClick }) => {
+// Protected Route Component
+const ProtectedRoute = ({ children }) => {
+  const { isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#141414] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-[#E50914] animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/auth" replace />;
+  }
+
+  return children;
+};
+
+// Admin Route Component
+const AdminRoute = ({ children }) => {
+  const { isAuthenticated, isAdmin, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#141414] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-[#E50914] animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/auth" replace />;
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+};
+
+const HomePage = ({ onItemClick, onPlayClick }) => {
   return (
     <div className="min-h-screen bg-[#141414]">
       {/* Hero Banner */}
@@ -120,8 +165,8 @@ const HomePage = ({ onSearch, onItemClick, onPlayClick }) => {
   );
 };
 
-function App() {
-  const [selectedProfile, setSelectedProfile] = useState(null);
+const MainApp = () => {
+  const { isAdmin, logout } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedContent, setSelectedContent] = useState(null);
   const [playContent, setPlayContent] = useState(null);
@@ -147,104 +192,75 @@ function App() {
     setSearchQuery('');
   }, []);
 
-  // Show Profile Selector if no profile selected
-  if (!selectedProfile) {
-    return <ProfileSelector onSelectProfile={setSelectedProfile} />;
-  }
-
   return (
-    <div className="App bg-[#141414] text-white">
-      <BrowserRouter>
-        <Navbar 
-          onSearch={handleSearch}
-          onProfileClick={() => setSelectedProfile(null)}
+    <div className="bg-[#141414] text-white">
+      <Navbar 
+        onSearch={handleSearch}
+        isAdmin={isAdmin}
+        onLogout={logout}
+      />
+
+      {/* Search Results Overlay */}
+      {searchQuery && (
+        <SearchResults
+          query={searchQuery}
+          onClose={handleCloseSearch}
+          onItemClick={handleItemClick}
+          onPlayClick={handlePlayClick}
         />
+      )}
 
-        {/* Search Results Overlay */}
-        {searchQuery && (
-          <SearchResults
-            query={searchQuery}
-            onClose={handleCloseSearch}
-            onItemClick={handleItemClick}
-            onPlayClick={handlePlayClick}
-          />
-        )}
+      {/* Video/Info Modal */}
+      {(selectedContent || playContent) && (
+        <VideoModal
+          content={selectedContent || playContent}
+          onClose={handleCloseModal}
+          autoPlay={!!playContent}
+        />
+      )}
 
-        {/* Video/Info Modal */}
-        {(selectedContent || playContent) && (
-          <VideoModal
-            content={selectedContent || playContent}
-            onClose={handleCloseModal}
-            autoPlay={!!playContent}
-          />
-        )}
+      {/* Main Content */}
+      {!searchQuery && (
+        <HomePage
+          onItemClick={handleItemClick}
+          onPlayClick={handlePlayClick}
+        />
+      )}
+    </div>
+  );
+};
 
-        {/* Main Routes */}
-        {!searchQuery && (
+function App() {
+  return (
+    <div className="App">
+      <AuthProvider>
+        <BrowserRouter>
           <Routes>
-            <Route
-              path="/"
+            {/* Auth Page */}
+            <Route path="/auth" element={<AuthPage />} />
+            
+            {/* Admin Panel */}
+            <Route 
+              path="/admin" 
               element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
+                <AdminRoute>
+                  <AdminPanel />
+                </AdminRoute>
+              } 
             />
-            <Route
-              path="/tv-shows"
+            
+            {/* Protected Main App */}
+            <Route 
+              path="/*" 
               element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
-            />
-            <Route
-              path="/movies"
-              element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
-            />
-            <Route
-              path="/new-popular"
-              element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
-            />
-            <Route
-              path="/my-list"
-              element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
-            />
-            <Route
-              path="/browse"
-              element={
-                <HomePage
-                  onSearch={handleSearch}
-                  onItemClick={handleItemClick}
-                  onPlayClick={handlePlayClick}
-                />
-              }
+                <ProtectedRoute>
+                  <MainApp />
+                </ProtectedRoute>
+              } 
             />
           </Routes>
-        )}
-      </BrowserRouter>
+        </BrowserRouter>
+      </AuthProvider>
     </div>
   );
 }
