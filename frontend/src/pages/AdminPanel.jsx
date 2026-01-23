@@ -7,6 +7,7 @@ import {
   UserCheck, RefreshCw, Plus, X, ChevronLeft,
   Activity, Clock, Globe, Mail, ExternalLink
 } from 'lucide-react';
+import '../App.css';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api/auth`;
