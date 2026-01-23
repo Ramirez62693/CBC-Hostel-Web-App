@@ -104,7 +104,7 @@ class NetflixCloneAuthTester:
             
             if response.status_code == 200:
                 data = response.json()
-                if data.get("email") == "admin@netflix-clone.com":
+                if data.get("email") == "ramirez62693@gmail.com":
                     self.log_result("Get Current User", True, f"Retrieved user: {data.get('email')}")
                     return True
                 else:
