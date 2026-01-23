@@ -35,6 +35,12 @@
 
 /* Netflix Clone Custom Styles */
 
+/* Force dark background on all pages */
+html, body, #root, .App {
+    background-color: #141414 !important;
+    min-height: 100vh;
+}
+
 /* Hide scrollbar for content rows */
 .scrollbar-hide::-webkit-scrollbar {
     display: none;
