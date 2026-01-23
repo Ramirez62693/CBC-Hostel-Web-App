@@ -54,11 +54,11 @@ export const NAV_ITEMS = [
   { id: 6, label: 'Browse by Languages', path: '/browse' },
 ];
 
-// Profile data
+// Profile data - using simple colored avatars
 export const PROFILES = [
-  { id: 1, name: 'User 1', avatar: 'https://occ-0-2851-2164.1.nflxso.net/dnm/api/v6/K6hjPJd6cR6FpVELC5Pd6ovHRSk/AAAABdpkabKqQAxyWzo6QW_ZnPz1IZLqlmNfK-t4L1VIeV1DY00JhLo_LMVFp936keDxj-V5UELAVJrU--iUUY2MaDxQSSO-0qw.png?r=e6e' },
-  { id: 2, name: 'User 2', avatar: 'https://occ-0-2851-2164.1.nflxso.net/dnm/api/v6/K6hjPJd6cR6FpVELC5Pd6ovHRSk/AAAABfNXUMVXGhnCZwPI1SghnGpmUgqS_J-owMff-jig42xPF7vozQS1ge5xTgPTzH7ttfNYQXnsYs4vrMBaadh4E6Q4xzEj.png?r=1d4' },
-  { id: 3, name: 'Children', avatar: 'https://occ-0-2851-2164.1.nflxso.net/dnm/api/v6/K6hjPJd6cR6FpVELC5Pd6ovHRSk/AAAABdi2UKoKZcXjGpVbKCTIcOJZ--VzH-u6wLR8UFfKL-1WYY0G5w0NNgqt8tNHqE-27_TuXsY1TIIm8FiwmEY4N5a8aB0K.png?r=bd7' },
+  { id: 1, name: 'User 1', avatar: 'https://upload.wikimedia.org/wikipedia/commons/0/0b/Netflix-avatar.png', color: '#E50914' },
+  { id: 2, name: 'User 2', avatar: 'https://i.pravatar.cc/300?img=33', color: '#1E90FF' },
+  { id: 3, name: 'Kids', avatar: 'https://i.pravatar.cc/300?img=69', color: '#FFD700' },
   { id: 4, name: 'Add Profile', avatar: null, isAdd: true },
 ];
 
