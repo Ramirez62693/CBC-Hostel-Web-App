@@ -64,8 +64,8 @@ class NetflixCloneAuthTester:
         """Test admin login with default credentials"""
         try:
             payload = {
-                "email": "admin@netflix-clone.com",
-                "password": "admin123"
+                "email": "ramirez62693@gmail.com",
+                "password": "@Tijuana664"
             }
             
             response = requests.post(f"{API_BASE}/auth/login", json=payload, timeout=10)
