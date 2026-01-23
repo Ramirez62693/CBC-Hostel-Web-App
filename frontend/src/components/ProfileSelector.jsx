@@ -5,11 +5,14 @@ import { PROFILES } from '../data/mock';
 const ProfileSelector = ({ onSelectProfile, showManage = false }) => {
   return (
     <div className="min-h-screen bg-[#141414] flex flex-col items-center justify-center px-4">
-      {/* Netflix Logo */}
+      {/* Netflix Clone Logo */}
       <div className="absolute top-6 left-6">
-        <svg viewBox="0 0 111 30" className="h-8 md:h-10 fill-[#E50914]">
-          <path d="M105.062 14.28L111 30c-1.75-.25-3.499-.563-5.28-.845l-3.345-8.686-3.437 7.969c-1.687-.282-3.344-.376-5.031-.595l6.031-13.75L94.468 0h5.063l3.062 7.874L105.875 0h5.124l-5.937 14.28zM90.47 0h-4.594v27.25c1.5.094 3.062.156 4.594.343V0zm-8.563 26.937c-4.187-.281-8.375-.53-12.656-.625V0h4.687v21.875c2.688.062 5.375.28 7.969.405v4.657zM64.25 10.657v4.687h-6.406V26H53.22V0h13.125v4.687h-8.5v5.97h6.406zm-18.906-5.97V26.25c-1.563 0-3.156 0-4.688.062V4.687h-4.844V0h14.406v4.687h-4.874zM30.75 0v21.875c2.75.156 5.468.343 8.125.594v4.5L26.062 26V0h4.688zm-14.062 9.563L24.812 28.125c-1.658.178-3.303.39-4.937.626L14.125 14.78l-5.625 14.782C6.941 29.782 5.405 30 3.844 30L12 9.563V0h4.688v9.563zM4.687 4.687V23.5c-1.656.281-3.281.594-4.687.938V0h12.5v4.687H4.687z"></path>
-        </svg>
+        <div className="flex items-center gap-1">
+          <span className="text-[#E50914] font-bold text-2xl md:text-3xl tracking-wider" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
+            NETFLIX
+          </span>
+          <span className="text-white text-sm md:text-base font-light">clone</span>
+        </div>
       </div>
 
       <div className="text-center">
