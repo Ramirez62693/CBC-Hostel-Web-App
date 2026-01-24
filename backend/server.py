@@ -211,7 +211,7 @@ async def fetch_crypto_prices():
     
     return price_cache.get("prices", FALLBACK_PRICES)
 
-async def send_telegram_message(message: str, chat_id: str = None, reply_markup: dict = None):
+async def send_telegram_message(message: str, chat_id: str = None, reply_markup: dict = None, delete_after: int = None):
     """Send a message via Telegram bot"""
     bot_token = TELEGRAM_BOT_TOKEN
     target_chat_id = chat_id or TELEGRAM_CHAT_ID
@@ -241,6 +241,53 @@ async def send_telegram_message(message: str, chat_id: str = None, reply_markup:
                 return False
     except Exception as e:
         logger.error(f"Error sending Telegram message: {e}")
+        return False
+
+# Store last notification message ID for deletion
+last_notification_msg_id = None
+
+async def send_notification_message(message: str):
+    """Send notification and delete previous one"""
+    global last_notification_msg_id
+    bot_token = TELEGRAM_BOT_TOKEN
+    chat_id = TELEGRAM_CHAT_ID
+    
+    if not bot_token or not chat_id:
+        return False
+    
+    try:
+        # Delete previous notification
+        if last_notification_msg_id:
+            try:
+                delete_url = f"https://api.telegram.org/bot{bot_token}/deleteMessage"
+                async with httpx.AsyncClient() as http_client:
+                    await http_client.post(delete_url, json={
+                        "chat_id": chat_id,
+                        "message_id": last_notification_msg_id
+                    }, timeout=5.0)
+            except:
+                pass  # Ignore if can't delete
+        
+        # Send new notification
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML"
+        }
+        
+        async with httpx.AsyncClient() as http_client:
+            response = await http_client.post(url, json=payload, timeout=10.0)
+            if response.status_code == 200:
+                data = response.json()
+                last_notification_msg_id = data.get('result', {}).get('message_id')
+                logger.info(f"Notification sent, msg_id: {last_notification_msg_id}")
+                return True
+            else:
+                logger.error(f"Telegram API error: {response.text}")
+                return False
+    except Exception as e:
+        logger.error(f"Error sending notification: {e}")
         return False
 
 async def send_main_menu():
