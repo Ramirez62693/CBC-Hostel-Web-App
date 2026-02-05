@@ -101,3 +101,185 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "CoinTijuana - A clicker game with Google OAuth auth, levels, daily missions, boosts (temporary and permanent), ranking/leaderboard, and AdMob test ads integration. Backend with FastAPI and MongoDB, frontend with Expo React Native."
+
+backend:
+  - task: "API Health Check"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented health and root endpoints"
+
+  - task: "Emergent Google OAuth Authentication"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented POST /api/auth/session to exchange session_id, GET /api/auth/me for current user, POST /api/auth/logout"
+
+  - task: "Game Progress API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/game/progress and POST /api/game/tap with coin calculation, level up, and boost effects"
+
+  - task: "Boosts System API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/boosts (list all) and POST /api/boosts/purchase/{boost_id} for temporary and permanent boosts"
+
+  - task: "Daily Missions API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/missions and POST /api/missions/{mission_id}/claim with mission progress tracking"
+
+  - task: "Leaderboard API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/leaderboard (top 50) and GET /api/leaderboard/me for user rank"
+
+  - task: "Ad Rewards API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented POST /api/ads/rewarded (coins or boost) and POST /api/ads/interstitial"
+
+frontend:
+  - task: "Login Screen with Google OAuth"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/screens/LoginScreen.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented login screen with Emergent Google OAuth integration"
+
+  - task: "Main Clicker Game Screen"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented tap mechanics, coin animations, combo system, level display, and ad reward modal"
+
+  - task: "Shop/Boosts Screen"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/shop.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented shop with temporary and permanent boosts purchase"
+
+  - task: "Daily Missions Screen"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/missions.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented missions list with progress bars and claim functionality"
+
+  - task: "Leaderboard Screen"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/leaderboard.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented ranking display with podium and player list"
+
+  - task: "Profile Screen"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/profile.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented profile with stats, upgrades summary, and logout"
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 1
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "API Health Check"
+    - "Game Progress API"
+    - "Boosts System API"
+    - "Daily Missions API"
+    - "Leaderboard API"
+    - "Ad Rewards API"
+  stuck_tasks: []
+  test_all: true
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Implemented complete CoinTijuana MVP. Backend has all game APIs (progress, tap, boosts, missions, leaderboard, ads). Frontend has tab navigation with game, shop, missions, leaderboard, profile. Please test all backend endpoints using auth_testing.md playbook for creating test users. Create a test user first, then test all endpoints with that session token."
