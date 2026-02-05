@@ -24,6 +24,8 @@ def test_health_endpoints():
     """Test health and root endpoints"""
     print("🔍 Testing Health Endpoints...")
     
+    success = True
+    
     # Test root endpoint
     try:
         response = requests.get(f"{BASE_URL}/")
@@ -33,8 +35,10 @@ def test_health_endpoints():
             print(f"    Response: {data}")
         else:
             print(f"    Error: {response.text}")
+            success = False
     except Exception as e:
         print(f"  ❌ GET /api/ - Error: {e}")
+        success = False
     
     # Test health endpoint
     try:
@@ -45,8 +49,12 @@ def test_health_endpoints():
             print(f"    Response: {data}")
         else:
             print(f"    Error: {response.text}")
+            success = False
     except Exception as e:
         print(f"  ❌ GET /api/health - Error: {e}")
+        success = False
+    
+    return success
 
 def test_auth_endpoints():
     """Test authentication endpoints"""
