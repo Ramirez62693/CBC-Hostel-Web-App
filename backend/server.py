@@ -570,6 +570,11 @@ async def generate_daily_missions(user_id: str):
     
     if missions:
         await db.missions.insert_many(missions)
+        # Return missions from database to ensure consistency
+        return await db.missions.find(
+            {"user_id": user_id},
+            {"_id": 0}
+        ).to_list(10)
     
     return missions
 
