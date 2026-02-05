@@ -1,0 +1,165 @@
+diff --git a/backend/server.py b/backend/server.py
+index 3651b9b..b575933 100644
+--- a/backend/server.py
++++ b/backend/server.py
+@@ -570,6 +570,11 @@ async def generate_daily_missions(user_id: str):
+     
+     if missions:
+         await db.missions.insert_many(missions)
++        # Return missions from database to ensure consistency
++        return await db.missions.find(
++            {"user_id": user_id},
++            {"_id": 0}
++        ).to_list(10)
+     
+     return missions
+ 
+diff --git a/test_result.md b/test_result.md
+index 3d14e67..ec44626 100644
+--- a/test_result.md
++++ b/test_result.md
+@@ -107,87 +107,108 @@ user_problem_statement: "CoinTijuana - A clicker game with Google OAuth auth, le
+ backend:
+   - task: "API Health Check"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented health and root endpoints"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: Both GET /api/ and GET /api/health endpoints working correctly. Root returns API version, health returns status with timestamp."
+ 
+   - task: "Emergent Google OAuth Authentication"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented POST /api/auth/session to exchange session_id, GET /api/auth/me for current user, POST /api/auth/logout"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: GET /api/auth/me working correctly with Bearer token authentication. Returns user data including user_id, email, and name. Session-based auth working properly."
+ 
+   - task: "Game Progress API"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented GET /api/game/progress and POST /api/game/tap with coin calculation, level up, and boost effects"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: Both GET /api/game/progress and POST /api/game/tap working correctly. Progress shows coins, level, taps, coins_per_tap. Tap endpoint correctly calculates coins earned with multipliers and boosts, updates total coins and taps."
+ 
+   - task: "Boosts System API"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented GET /api/boosts (list all) and POST /api/boosts/purchase/{boost_id} for temporary and permanent boosts"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: GET /api/boosts returns 7 available boosts with details. POST /api/boosts/purchase/double_coins working correctly - deducts coins, applies boost, returns success status and new coin balance."
+ 
+   - task: "Daily Missions API"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "high"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented GET /api/missions and POST /api/missions/{mission_id}/claim with mission progress tracking"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: GET /api/missions working correctly after fixing ObjectId serialization issue. Returns 3 daily missions with progress tracking. Mission progress updates correctly based on game actions (taps, coins earned)."
+ 
+   - task: "Leaderboard API"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "medium"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented GET /api/leaderboard (top 50) and GET /api/leaderboard/me for user rank"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: Both GET /api/leaderboard and GET /api/leaderboard/me working correctly. Leaderboard shows ranked players with coins and levels. Personal rank endpoint returns current user's rank, coins, and level."
+ 
+   - task: "Ad Rewards API"
+     implemented: true
+-    working: "NA"
++    working: true
+     file: "/app/backend/server.py"
+     stuck_count: 0
+     priority: "medium"
+-    needs_retesting: true
++    needs_retesting: false
+     status_history:
+       - working: "NA"
+         agent: "main"
+         comment: "Implemented POST /api/ads/rewarded (coins or boost) and POST /api/ads/interstitial"
++      - working: true
++        agent: "testing"
++        comment: "✅ TESTED: All ad endpoints working correctly. POST /api/ads/rewarded supports both 'coins' and 'boost' types, returning appropriate rewards. POST /api/ads/interstitial provides bonus coins. All rewards properly applied to user progress."
+ 
+ frontend:
+   - task: "Login Screen with Google OAuth"
+@@ -269,17 +290,13 @@ metadata:
+   run_ui: false
+ 
+ test_plan:
+-  current_focus:
+-    - "API Health Check"
+-    - "Game Progress API"
+-    - "Boosts System API"
+-    - "Daily Missions API"
+-    - "Leaderboard API"
+-    - "Ad Rewards API"
++  current_focus: []
+   stuck_tasks: []
+-  test_all: true
++  test_all: false
+   test_priority: "high_first"
+ 
+ agent_communication:
+   - agent: "main"
+     message: "Implemented complete CoinTijuana MVP. Backend has all game APIs (progress, tap, boosts, missions, leaderboard, ads). Frontend has tab navigation with game, shop, missions, leaderboard, profile. Please test all backend endpoints using auth_testing.md playbook for creating test users. Create a test user first, then test all endpoints with that session token."
++  - agent: "testing"
++    message: "✅ BACKEND TESTING COMPLETE: All 7 backend API endpoint groups tested successfully. Created test user (user_1770260210608) and comprehensive test suite (/app/backend_test.py). Fixed ObjectId serialization issue in missions endpoint. All endpoints working correctly: Health (✅), Auth (✅), Game Progress (✅), Boosts (✅), Missions (✅), Leaderboard (✅), Ad Rewards (✅). Backend API is fully functional and ready for production."
